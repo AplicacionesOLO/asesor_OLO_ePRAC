@@ -1,10 +1,13 @@
-// AUTH · Inicio de sesión, registro (queda pendiente de aprobación) y recuperación
+// ═══════════════════════════════════════════════════════════════════════════
+// AUTH · Inicio de sesión, registro (queda pendiente de aprobación) y recuperación.
+// Izquierda: el agente (red neuronal animada y lo que hace). Derecha: formulario
+// con correo + contraseña y, justo encima de «Entrar», el acceso con Google.
+// ═══════════════════════════════════════════════════════════════════════════
 import { useState } from "react";
 import { useAuth } from "./AuthContext.jsx";
+import { RedNeuronal } from "./RedNeuronal.jsx";
 import logo from "../assets/olo-logo.png";
-
-const campo = { width:"100%", fontSize:13.5, padding:"10px 12px", border:"1px solid #e0e6ed", borderRadius:8, outline:"none", fontFamily:"inherit", color:"#1D1D1B", background:"#fff", boxSizing:"border-box" };
-const etiqueta = { fontSize:11.5, fontWeight:600, color:"#475569", display:"block", margin:"14px 0 5px" };
+import "./login.css";
 
 function IconoGoogle() {
   return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -15,6 +18,16 @@ function IconoGoogle() {
   </svg>;
 }
 
+const icono = d => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const CAPACIDADES = [
+  { t: "Asesor de cambios", d: "Impacto en tablas, pantallas, procesos y reglas antes de tocar el WMS.",
+    i: icono(<><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="3.2"/></>) },
+  { t: "Pruebas funcionales y técnicas", d: "Casos de prueba y consultas en vivo contra la base de eFlow.",
+    i: icono(<><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></>) },
+  { t: "Documentación oficial ePRAC", d: "Solicitudes, desarrollos e interfaces, citados en cada respuesta.",
+    i: icono(<><path d="M5 4h10l4 4v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></>) },
+];
+
 export function LoginScreen() {
   const { entrar, entrarConGoogle, registrarse, recuperar, error, setError } = useAuth();
   const [modo, setModo] = useState("entrar");             // entrar | registro
@@ -23,70 +36,102 @@ export function LoginScreen() {
   const [pass, setPass] = useState("");
   const [pass2, setPass2] = useState("");
   const [ver, setVer] = useState(false);
-  const [ocupado, setOcupado] = useState(false);
+  const [ocupado, setOcupado] = useState(null);            // null | "correo" | "google"
   const [aviso, setAviso] = useState(null);
+  const registro = modo === "registro";
   const cambiar = m => { setModo(m); setError(null); setAviso(null); setPass(""); setPass2(""); };
 
   const enviar = async e => {
     e.preventDefault();
     setAviso(null);
-    if (modo === "registro") {
+    if (registro) {
       if (pass.length < 8) { setError("La contraseña debe tener al menos 8 caracteres."); return; }
       if (pass !== pass2) { setError("Las contraseñas no coinciden."); return; }
-      setOcupado(true);
+      setOcupado("correo");
       const r = await registrarse(email.trim(), pass, nombre.trim());
-      setOcupado(false);
-      if (r) { setAviso(r.session ? null : `Cuenta creada. Si tu correo estaba invitado, ya puedes entrar; si no, un administrador debe aprobar tu acceso.`); if (!r.session) cambiar("entrar"); }
+      setOcupado(null);
+      if (r) { setAviso(r.session ? null : "Cuenta creada. Si tu correo estaba invitado, ya puedes entrar; si no, un administrador debe aprobar tu acceso."); if (!r.session) cambiar("entrar"); }
       return;
     }
-    setOcupado(true); await entrar(email.trim(), pass); setOcupado(false);
+    setOcupado("correo"); await entrar(email.trim(), pass); setOcupado(null);
   };
+  const conGoogle = async () => { setAviso(null); setOcupado("google"); await entrarConGoogle(); setOcupado(null); };
   const olvide = async () => {
     if (!email) { setError("Escribe primero tu correo."); return; }
-    setOcupado(true);
+    setOcupado("correo");
     if (await recuperar(email.trim())) setAviso(`Te enviamos un correo a ${email} para restablecer la contraseña.`);
-    setOcupado(false);
+    setOcupado(null);
   };
 
-  return <div style={{ minHeight:"100vh", display:"flex", alignItems:"center", justifyContent:"center", background:"linear-gradient(160deg,#f8fafc 0%,#f5f3ff 55%,#f0fdfa 100%)", fontFamily:"'Segoe UI','Helvetica Neue',system-ui,sans-serif", padding:"40px 20px" }}>
-    <div style={{ width:"100%", maxWidth:390 }}>
-      <div style={{ textAlign:"center", marginBottom:24 }}>
-        <img src={logo} alt="OLO" style={{ height:52, display:"block", margin:"0 auto" }}/>
-        <h1 style={{ margin:"14px 0 0", fontSize:22, fontWeight:800, color:"#1D1D1B" }}>Asesor OLO ePRAC</h1>
-        <p style={{ margin:"4px 0 0", fontSize:12.5, color:"#64748b" }}>Cambios y pruebas del WMS eFlow · Documentación oficial ePRAC</p>
+  return <div className="login">
+    <aside className="login-hero">
+      <RedNeuronal className="login-red"/>
+      <div className="login-hero-contenido">
+        <div className="login-marca">
+          <strong>OLO · Asesor ePRAC</strong>
+          <span className="login-estado"><i/>Agente en línea</span>
+        </div>
+        <div className="login-mensaje">
+          <p className="login-ceja">Agente de IA · WMS eFlow</p>
+          <h2 className="login-titulo">Piensa cada cambio.<br/><span>Responde lo clave.</span></h2>
+          <p className="login-bajada">Razona sobre la documentación oficial ePRAC, la base de conocimiento del BPA y los datos en vivo para darte respuestas precisas y accionables.</p>
+          <ul className="login-capacidades">
+            {CAPACIDADES.map(c => <li key={c.t}>{c.i}<div><b>{c.t}</b><small>{c.d}</small></div></li>)}
+          </ul>
+        </div>
+        <div className="login-pie">© {new Date().getFullYear()} OLO Logistics</div>
       </div>
-      <form onSubmit={enviar} style={{ background:"#fff", border:"1px solid #e0e6ed", borderRadius:14, padding:"8px 26px 24px", boxShadow:"0 1px 3px rgba(0,0,0,0.04)" }}>
-        <button type="button" disabled={ocupado} onClick={async () => { setOcupado(true); await entrarConGoogle(); setOcupado(false); }}
-          style={{ width:"100%", marginTop:18, display:"flex", alignItems:"center", justifyContent:"center", gap:10, fontSize:14, fontWeight:600, color:"#1D1D1B", background:"#fff", border:"1px solid #d0d7e0", borderRadius:9, padding:"10px", cursor: ocupado ? "default" : "pointer", fontFamily:"inherit" }}>
-          <IconoGoogle/> Continuar con Google</button>
-        <div style={{ display:"flex", alignItems:"center", gap:10, margin:"16px 0 2px", fontSize:11.5, color:"#94a3b8" }}>
-          <span style={{ flex:1, height:1, background:"#e0e6ed" }}/>o con correo<span style={{ flex:1, height:1, background:"#e0e6ed" }}/>
+    </aside>
+
+    <main className="login-panel">
+      <form className="login-card" onSubmit={enviar}>
+        <img src={logo} alt="OLO" className="login-logo"/>
+        <h1>{registro ? "Crea tu cuenta" : "Bienvenido"}</h1>
+        <p className="login-sub">{registro ? "Regístrate para consultar al asesor." : "Inicia sesión para consultar al asesor."}</p>
+
+        {registro && <>
+          <label className="login-etiqueta" htmlFor="nombre">Nombre</label>
+          <input id="nombre" className="login-campo" value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre y apellido" autoComplete="name"/>
+        </>}
+
+        <label className="login-etiqueta" htmlFor="email">Correo electrónico</label>
+        <input id="email" className="login-campo" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="tu@ologistics.com" autoComplete="email"/>
+
+        <label className="login-etiqueta" htmlFor="pass">
+          Contraseña
+          {!registro && <button type="button" className="login-enlace" onClick={olvide} disabled={!!ocupado}>¿La olvidaste?</button>}
+        </label>
+        <div className="login-campo-caja">
+          <input id="pass" className="login-campo" style={{ paddingRight: 64 }} type={ver ? "text" : "password"} required value={pass} onChange={e => setPass(e.target.value)}
+            placeholder="••••••••" autoComplete={registro ? "new-password" : "current-password"}/>
+          <button type="button" className="login-ver" onClick={() => setVer(v => !v)} aria-label={ver ? "Ocultar contraseña" : "Mostrar contraseña"}>{ver ? "Ocultar" : "Ver"}</button>
         </div>
-        {modo === "registro" && <><label style={etiqueta} htmlFor="nombre">Nombre</label>
-          <input id="nombre" value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre y apellido" style={campo} autoComplete="name"/></>}
-        <label style={etiqueta} htmlFor="email">Correo electrónico</label>
-        <input id="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="tu@ologistics.com" style={campo} autoComplete="email"/>
-        <label style={etiqueta} htmlFor="pass">Contraseña</label>
-        <div style={{ position:"relative" }}>
-          <input id="pass" type={ver ? "text" : "password"} required value={pass} onChange={e => setPass(e.target.value)} placeholder="••••••••" style={{ ...campo, paddingRight:44 }}
-            autoComplete={modo === "registro" ? "new-password" : "current-password"}/>
-          <button type="button" onClick={() => setVer(v => !v)} aria-label={ver ? "Ocultar contraseña" : "Mostrar contraseña"}
-            style={{ position:"absolute", right:6, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:"#94a3b8", fontSize:12, padding:6 }}>{ver ? "Ocultar" : "Ver"}</button>
+
+        {registro && <>
+          <label className="login-etiqueta" htmlFor="pass2">Repite la contraseña</label>
+          <input id="pass2" className="login-campo" type={ver ? "text" : "password"} required value={pass2} onChange={e => setPass2(e.target.value)} autoComplete="new-password"/>
+        </>}
+
+        {error && <div role="alert" className="login-alerta error">{error}</div>}
+        {aviso && <div role="status" className="login-alerta ok">{aviso}</div>}
+
+        <div className="login-acciones">
+          <button type="button" className="login-btn google" onClick={conGoogle} disabled={!!ocupado}>
+            {ocupado === "google" ? <span className="login-giro" style={{ borderColor: "#cbd5e1", borderTopColor: "#7c3aed" }}/> : <IconoGoogle/>}
+            Continuar con Google
+          </button>
+          <button type="submit" className="login-btn primario" disabled={!!ocupado}>
+            {ocupado === "correo" && <span className="login-giro"/>}
+            {ocupado === "correo" ? "Un momento…" : registro ? "Crear cuenta" : "Entrar"}
+          </button>
         </div>
-        {modo === "registro" && <><label style={etiqueta} htmlFor="pass2">Repite la contraseña</label>
-          <input id="pass2" type={ver ? "text" : "password"} required value={pass2} onChange={e => setPass2(e.target.value)} style={campo} autoComplete="new-password"/></>}
-        {error && <div role="alert" style={{ marginTop:14, fontSize:12.5, color:"#991b1b", background:"#fef2f2", border:"1px solid #fecaca", borderRadius:8, padding:"8px 10px" }}>{error}</div>}
-        {aviso && <div style={{ marginTop:14, fontSize:12.5, color:"#065f46", background:"#ecfdf5", border:"1px solid #a7f3d0", borderRadius:8, padding:"8px 10px" }}>{aviso}</div>}
-        <button type="submit" disabled={ocupado} style={{ width:"100%", marginTop:18, fontSize:14, fontWeight:700, color:"#fff", background: ocupado ? "#a78bfa" : "#7c3aed", border:"none", borderRadius:9, padding:"11px", cursor: ocupado ? "default" : "pointer", fontFamily:"inherit" }}>
-          {ocupado ? "Un momento…" : modo === "registro" ? "Crear cuenta" : "Entrar"}</button>
-        <div style={{ display:"flex", justifyContent:"space-between", marginTop:14, fontSize:12.5 }}>
-          {modo === "entrar" ? <>
-            <button type="button" onClick={olvide} style={{ background:"none", border:"none", color:"#7c3aed", cursor:"pointer", padding:0, fontFamily:"inherit" }}>Olvidé mi contraseña</button>
-            <button type="button" onClick={() => cambiar("registro")} style={{ background:"none", border:"none", color:"#475569", cursor:"pointer", padding:0, fontFamily:"inherit" }}>Crear cuenta</button>
-          </> : <button type="button" onClick={() => cambiar("entrar")} style={{ background:"none", border:"none", color:"#7c3aed", cursor:"pointer", padding:0, fontFamily:"inherit" }}>Ya tengo cuenta: entrar</button>}
-        </div>
+
+        <p className="login-cambio">
+          {registro ? <>¿Ya tienes cuenta? <button type="button" className="login-enlace" onClick={() => cambiar("entrar")}>Inicia sesión</button></>
+                    : <>¿No tienes cuenta? <button type="button" className="login-enlace" onClick={() => cambiar("registro")}>Créala aquí</button></>}
+        </p>
+        <p className="login-nota">Las cuentas nuevas quedan pendientes hasta que un administrador las aprueba.</p>
       </form>
-      <p style={{ textAlign:"center", fontSize:11.5, color:"#94a3b8", marginTop:16 }}>Las cuentas nuevas quedan pendientes hasta que un administrador las aprueba.</p>
-    </div>
+    </main>
   </div>;
 }
