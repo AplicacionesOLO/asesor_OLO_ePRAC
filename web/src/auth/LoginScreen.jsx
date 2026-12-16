@@ -20,12 +20,12 @@ function IconoGoogle() {
 
 const icono = d => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const CAPACIDADES = [
-  { t: "Asesor de cambios", d: "Impacto en tablas, pantallas, procesos y reglas antes de tocar el WMS.",
+  { t: "Asesor de cambios",
     i: icono(<><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="3.2"/></>) },
-  { t: "Pruebas funcionales y técnicas", d: "Casos de prueba y consultas en vivo contra la base de eFlow.",
+  { t: "Asesor de pruebas funcionales y técnicas",
     i: icono(<><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></>) },
-  { t: "Documentación oficial ePRAC", d: "Solicitudes, desarrollos e interfaces, citados en cada respuesta.",
-    i: icono(<><path d="M5 4h10l4 4v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></>) },
+  { t: "Guía de procesos y funcionamiento",
+    i: icono(<><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"/></>) },
 ];
 
 export function LoginScreen() {
@@ -67,16 +67,11 @@ export function LoginScreen() {
     <aside className="login-hero">
       <RedNeuronal className="login-red"/>
       <div className="login-hero-contenido">
-        <div className="login-marca">
-          <strong>OLO · Asesor ePRAC</strong>
-          <span className="login-estado"><i/>Agente en línea</span>
-        </div>
+        <div/>
         <div className="login-mensaje">
-          <p className="login-ceja">Agente de IA · WMS eFlow</p>
-          <h2 className="login-titulo">Piensa cada cambio.<br/><span>Responde lo clave.</span></h2>
-          <p className="login-bajada">Razona sobre la documentación oficial ePRAC, la base de conocimiento del BPA y los datos en vivo para darte respuestas precisas y accionables.</p>
+          <h2 className="login-titulo">Agente IA <span>OLO-WMS</span></h2>
           <ul className="login-capacidades">
-            {CAPACIDADES.map(c => <li key={c.t}>{c.i}<div><b>{c.t}</b><small>{c.d}</small></div></li>)}
+            {CAPACIDADES.map(c => <li key={c.t}>{c.i}<b>{c.t}</b></li>)}
           </ul>
         </div>
         <div className="login-pie">© {new Date().getFullYear()} OLO Logistics</div>
