@@ -1,0 +1,18 @@
+# Blueprint de Render: sitio estático de la web del asesor.
+# Las variables VITE_* se llenan en el panel de Render (sync: false).
+services:
+  - type: web
+    name: asesor-olo-eprac
+    runtime: static
+    rootDir: web
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
