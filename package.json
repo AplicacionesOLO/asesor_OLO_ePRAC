@@ -1,0 +1,17 @@
+{
+  "name": "asesor-olo-eprac",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Asesor OLO ePRAC: asesor de cambios y de pruebas del WMS eFlow, documentación oficial ePRAC y conocimiento abstracto. Conectado al BPA OLO por API.",
+  "scripts": {
+    "web": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "despachador": "node worker/despachador.js",
+    "puente": "node worker/puente.js",
+    "ingestar": "node worker/ingestar.mjs",
+    "migrar": "node scripts/migrar_desde_bpa.mjs"
+  },
+  "dependencies": {
+    "mssql": "^12.5.5"
+  }
+}

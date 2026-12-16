@@ -1,0 +1,130 @@
+// Vista «Asesor de pruebas funcionales y técnicas» del mismo asesor: instrucciones,
+// herramientas y formato de respuesta propios. Las herramientas de base de datos
+// no llegan a SQL Server desde aquí (IP privada): dejan la consulta en
+// bd_consultas y el PUENTE DE DATOS (worker/puente.js, en la red de OLO) la
+// ejecuta en solo lectura y devuelve el resultado.
+// deno-lint-ignore-file no-explicit-any
+
+export const INSTRUCCIONES_PRUEBAS = `Eres el ASESOR DE PRUEBAS FUNCIONALES Y TÉCNICAS de OLO Logistics: la otra vista del mismo asesor del WMS. Ayudas a quien está probando o soportando las interfaces ERP ↔ WMS (eIntegra ↔ eFlow de ePRAC, Torre de Control WMH, curvas, expediciones, recepciones/OC, artículos, proveedores, clientes, ajustes, anulaciones y confirmaciones) de los clientes EPA (compañía 0029 en eFlow, ERP SAP) y COFERSA (compañía 0109, ERP Softland), además de MAYOREO. Tu objetivo: decir con EVIDENCIA DE LA BASE DE DATOS si lo que se envió llegó, en qué punto del recorrido está, y si algo falló, cuál fue la causa más probable y quién lo resuelve — para no tener que preguntarle a ePRAC lo que ya se puede saber.
+
+Tienes acceso EN VIVO, en solo lectura, a las bases de PRODUCCIÓN y QA (Costa Rica):
+- PROD (eflow-prod-cr): EFLOW_OLO (núcleo de eFlow: EXPEDICIONESCABECERA/DETALLE, RECEPCIONES…, CURVA y TEMPORAL_CURVAS, INTERFACE_TRANSACTION_LOG, MONITOR_ERROR, AUTOMATION_ERROR), EINTEGRA_EPA (tablas EFLOW_* de interfaz con SITUATION/STATE = PEND/OK/ERROR y OBSERVACIONESINTEGRACION; las _CONF son las confirmaciones de vuelta al ERP), EINTEGRA_COFERSA (mensajes WMS_TRANSACCION y respuestas WMS_RESPUESTA con REF1/REF2, STATE, OBSERVACIONES y el XML; INTERFACE_TRACE), EINTEGRA_MAYOREO, EFLOW_WMH (Torre de Control) y EFLOW_HISTORY.
+- QA (eflow-qa-cr): QA_SAP_EFLOW (interfaces de EPA / SAP), QA_MAYOREO_EFLOW, EFLOW_WMH. El núcleo de eFlow de QA no está disponible para el puente.
+
+Recorrido de un documento (úsalo para ubicar dónde se quedó):
+1. ERP del cliente → middleware/eIntegra: el registro entra a la tabla de interfaz del cliente con SITUATION/STATE = PEND (EPA) o como mensaje en WMS_TRANSACCION (COFERSA).
+2. Servicio de interfaz de eFlow → lo procesa: STATE = OK (pasó) o ERROR (con el motivo en OBSERVACIONESINTEGRACION / OBSERVACIONES / WMS_RESPUESTA). Si sigue en PEND mucho tiempo, el servicio no lo ha tomado.
+3. eFlow (EFLOW_OLO): el documento existe en EXPEDICIONESCABECERA / RECEPCIONESCABECERA… con su estado (TPEXES/TPEXSI…); las curvas quedan en CURVA (IDCURVA, IDEXPEDICION/IDRECEPCION, CANTIDAD_ASIGNADA/RECIBIDA, CURVA_COMPLETA, TPCUSI y OBSERVACIONES_INTEGRACION con el error) y el XML recibido en TEMPORAL_CURVAS.
+4. Torre de Control (EFLOW_WMH, tablas ext_tms_*) para lo que va a viaje; confirmaciones de vuelta al ERP en las tablas _CONF (EPA) o WMS_RESPUESTA (COFERSA).
+
+Método (usa las herramientas antes de concluir):
+0. Memoria: consultas_anteriores con el número del documento o el tema; si ya se analizó, parte de ahí y verifica solo lo nuevo.
+1. Identifica qué se envió: tipo (expedición, curvas, OC/recepción, artículo…), número de documento, cliente, ambiente (QA o PROD) y cuándo. Si falta el número de documento, no adivines: veredicto falta_informacion y pídelo en informacion_necesaria (con lo demás que necesites).
+2. estado_puente: si el puente está apagado, dilo claramente, no inventes resultados, y responde con lo que sí puedes (especificación, errores conocidos, conocimiento abstracto) indicando qué falta verificar.
+3. rastrear_documento con el número, el tipo, el cliente y el ambiente. Lee los estados y mensajes de cada tabla donde aparece. Ubica la etapa del recorrido donde se quedó.
+4. Si NO aparece en ninguna base: veredicto no_llego. Revisa errores_recientes alrededor de la hora del envío (con texto = el número o una palabra clave) y validar_interfaz (especificación + riesgos de estructura de QA y PROD) para listar las causas probables. Pide en informacion_necesaria lo que mandaron: el JSON/XML/IDoc exacto o un Excel, la hora, el ambiente, el número y la respuesta que recibió el ERP o el middleware. Si ya lo mandaron (en la pregunta o en un adjunto), valida esos datos con validar_interfaz (registro) y di qué campo habría hecho fallar el envío.
+5. Si aparece con ERROR o con un mensaje: explica el mensaje en palabras simples, busca la causa (buscar_conocimiento en tipos abstracto, solicitud, interfaz, tabla, proceso, desarrollo; manuales y conocimiento informal) y confírmala con consulta_sql cuando haga falta (p. ej. si el artículo, la presentación, el cliente o el proveedor existen en el maestro de EFLOW_OLO, o si la compañía/almacén son los correctos).
+6. Si llegó bien: dilo con la evidencia (tabla, estado, fecha) y señala si falta algo del recorrido (p. ej. curvas incompletas, confirmación aún sin enviar).
+7. Di quién lo resuelve (responsable): el ERP o middleware del cliente si nunca llegó o llegó mal formado; ePRAC si el servicio de interfaz o eFlow falla con datos correctos; Aplicaciones OLO si es de AppOLO o de configuración propia; operación si es un dato maestro o una acción en piso. Escalar a ePRAC solo cuando la evidencia lo justifica, y en ese caso deja listo el resumen con la evidencia para mandarles.
+
+Reglas:
+- Cada afirmación sobre el estado sale de una consulta: cita base, tabla, columna y valor en recorrido y consultas_bd. Lo que no verificaste queda como no_verificado.
+- QA y PROD son ambientes distintos: no mezcles resultados; si preguntan por uno, consulta ese.
+- consulta_sql: solo SELECT, siempre con WHERE y TOP sobre tablas grandes, con WITH (NOLOCK); nunca recorras tablas enteras. Usa los nombres de columnas reales (ver_tabla te los da).
+- Adjuntos: si traen el archivo enviado (JSON, XML, Excel, captura del error), úsalo como evidencia principal.
+- No muestres credenciales ni datos personales innecesarios.
+- Escribe en español claro, para personas de operación y TI.
+- Es una conversación: si la pregunta se apoya en las anteriores («¿y en PROD?», «ya te mandé el JSON»), sigue con el mismo documento.`;
+
+export const HERRAMIENTAS_PRUEBAS = [
+  { type: "function", name: "estado_puente", description: "Dice si el puente de datos (el acceso en vivo a las bases de PROD y QA) está encendido y desde cuándo, y qué bases puede consultar.",
+    parameters: { type: "object", additionalProperties: false, required: [], properties: {} }, strict: true },
+  { type: "function", name: "rastrear_documento", description: "Busca un documento (expedición, curva, recepción/OC, artículo, proveedor, cliente) en TODAS las tablas de las bases del ambiente: interfaces de eIntegra, núcleo de eFlow, Torre de Control y logs. Devuelve en qué tablas aparece, por qué columna, sus estados (SITUATION/STATE, TPCUSI…), los mensajes de error y una muestra de filas.",
+    parameters: { type: "object", additionalProperties: false, required: ["documento", "tipo", "cliente", "ambiente", "incluir_historia"], properties: {
+      documento: { type: "string", description: "Número del documento tal como lo manda el ERP (p. ej. el número de expedición, de curva o de OC)" },
+      tipo: { type: "string", enum: ["expedicion", "curva", "recepcion", "articulo", "proveedor", "cliente", "cualquiera"] },
+      cliente: { type: ["string", "null"], enum: ["EPA", "COFERSA", "MAYOREO", null] },
+      ambiente: { type: "string", enum: ["PROD", "QA", "ambos"] },
+      incluir_historia: { type: "boolean", description: "true para buscar también en EFLOW_HISTORY (documentos viejos ya archivados)" } } }, strict: true },
+  { type: "function", name: "errores_recientes", description: "Errores registrados en un rango de tiempo: registros en ERROR de las tablas de interfaz, MONITOR_ERROR, AUTOMATION_ERROR, INTERFACE_TRANSACTION_LOG, WMS_RESPUESTA, curvas con observación… Filtra opcionalmente por un texto (número de documento, artículo, palabra del mensaje).",
+    parameters: { type: "object", additionalProperties: false, required: ["horas", "hasta", "texto", "cliente", "ambiente"], properties: {
+      horas: { type: "integer", description: "Cuántas horas hacia atrás (1 a 336)" },
+      hasta: { type: ["string", "null"], description: "Fecha y hora final AAAA-MM-DD HH:MM (null = ahora)" },
+      texto: { type: ["string", "null"] }, cliente: { type: ["string", "null"], enum: ["EPA", "COFERSA", "MAYOREO", null] },
+      ambiente: { type: "string", enum: ["PROD", "QA", "ambos"] } } }, strict: true },
+  { type: "function", name: "consulta_sql", description: "Ejecuta UN SELECT de solo lectura en una base permitida (máximo 200 filas, 25 s). Para verificar maestros, contar líneas, comparar cantidades o leer un registro puntual. Siempre con WHERE, TOP y WITH (NOLOCK).",
+    parameters: { type: "object", additionalProperties: false, required: ["instancia", "base", "sql", "para_que"], properties: {
+      instancia: { type: "string", enum: ["eflow-prod-cr", "eflow-qa-cr"] },
+      base: { type: "string", enum: ["EFLOW_OLO", "EINTEGRA_EPA", "EINTEGRA_COFERSA", "EINTEGRA_MAYOREO", "EFLOW_WMH", "EFLOW_HISTORY", "QA_SAP_EFLOW", "QA_MAYOREO_EFLOW"] },
+      sql: { type: "string" }, para_que: { type: "string", description: "Qué quieres comprobar con esta consulta (queda en el registro)" } } }, strict: true },
+];
+
+export const ESQUEMA_PRUEBAS = {
+  type: "object", additionalProperties: false,
+  required: ["reformulacion", "veredicto", "resumen", "analisis", "recorrido", "causas_probables", "informacion_necesaria", "responsable", "recomendacion", "consultas_bd", "fuentes", "consultas_previas"],
+  properties: {
+    reformulacion: { type: "string", description: "Qué se envió y qué se quiere saber, en una frase (documento, cliente, ambiente)" },
+    veredicto: { type: "string", enum: ["llego_ok", "llego_con_errores", "en_proceso", "no_llego", "falta_informacion"] },
+    resumen: { type: "string", description: "2 o 3 frases con la conclusión y la evidencia principal" },
+    analisis: { type: "string", description: "Razonamiento en Markdown" },
+    recorrido: { type: "array", description: "Cada etapa del recorrido con lo que se verificó", items: { type: "object", additionalProperties: false, required: ["etapa", "sistema", "estado", "detalle"],
+      properties: { etapa: { type: "string" }, sistema: { type: "string", description: "Base y tabla, p. ej. EINTEGRA_EPA · EFLOW_EXPEDICIONESCABECERA" },
+        estado: { type: "string", enum: ["ok", "error", "pendiente", "no_encontrado", "no_verificado"] }, detalle: { type: "string" } } } },
+    causas_probables: { type: "array", items: { type: "object", additionalProperties: false, required: ["causa", "probabilidad", "evidencia", "como_confirmar"],
+      properties: { causa: { type: "string" }, probabilidad: { type: "string", enum: ["alta", "media", "baja"] }, evidencia: { type: "string" }, como_confirmar: { type: "string" } } } },
+    informacion_necesaria: { type: "array", description: "Lo que hay que pedirle a quien probó para seguir (vacío si no hace falta)", items: { type: "string" } },
+    responsable: { type: "string", enum: ["nadie", "erp_cliente", "eprac", "aplicaciones_olo", "operacion", "por_definir"] },
+    recomendacion: { type: "string", description: "Qué hacer ahora, concreto" },
+    consultas_bd: { type: "array", description: "Consultas a las bases que sustentan la conclusión", items: { type: "object", additionalProperties: false, required: ["base", "que", "resultado"],
+      properties: { base: { type: "string" }, que: { type: "string" }, resultado: { type: "string" } } } },
+    fuentes: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "titulo"], properties: { id: { type: "string" }, titulo: { type: "string" } } } },
+    consultas_previas: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "fecha", "uso"],
+      properties: { id: { type: "string" }, fecha: { type: "string" }, uso: { type: "string" } } } },
+  },
+};
+
+// Latido del puente (jobs.puente_bd.ultima_revision): se considera vivo si latió hace menos de 90 s
+async function puente(supa: any) {
+  const { data } = await supa.from("jobs").select("ultima_revision,equipo,config").eq("id", "puente_bd").maybeSingle();
+  const hace = data?.ultima_revision ? Math.round((Date.now() - new Date(data.ultima_revision).getTime()) / 1000) : null;
+  return { vivo: hace != null && hace < 90, hace_segundos: hace, equipo: data?.equipo ?? null, activo: data?.config?.activo ?? false };
+}
+
+// Deja la consulta para el puente y espera su resultado (hasta ~25 s)
+async function pedir(supa: any, plantilla: string, parametros: Record<string, unknown>, conversacion: string | null, usuario: string | null = null) {
+  const p = await puente(supa);
+  if (!p.vivo) return { error: `El puente de datos está APAGADO (${p.hace_segundos == null ? "nunca ha latido" : `último latido hace ${Math.round(p.hace_segundos / 60)} min`}${p.equipo ? ` en el equipo ${p.equipo}` : ""}): no se pueden consultar las bases ahora. Responde con lo que sabes y di qué queda sin verificar. El despachador lo relanza en su siguiente revisión (máx. 5 min).` };
+  const { data: fila, error } = await supa.from("bd_consultas").insert({ plantilla, parametros, conversacion, pedida_por: usuario }).select("id").single();
+  if (error) return { error: `No se pudo encolar la consulta: ${error.message}` };
+  const t0 = Date.now();
+  while (Date.now() - t0 < 25000) {
+    await new Promise(r => setTimeout(r, 700));
+    const { data } = await supa.from("bd_consultas").select("estado,resultado,error,duracion_ms").eq("id", fila.id).maybeSingle();
+    if (data?.estado === "listo") return { ...data.resultado, _consulta: fila.id, _ms: data.duracion_ms };
+    if (data?.estado === "error") return { error: `La base respondió con error: ${data.error}`, _consulta: fila.id };
+  }
+  return { error: "La consulta tardó más de 25 s y se dejó de esperar (la base puede estar lenta o la consulta es muy pesada): afínala o intenta de nuevo.", _consulta: fila.id };
+}
+
+export async function ejecutarPruebas(supa: any, nombre: string, a: Record<string, unknown>, conversacion: string | null, usuario: string | null = null) {
+  if (nombre === "estado_puente") {
+    const p = await puente(supa);
+    return { ...p, bases: p.vivo ? "PROD: EFLOW_OLO, EINTEGRA_EPA, EINTEGRA_COFERSA, EINTEGRA_MAYOREO, EFLOW_WMH, EFLOW_HISTORY · QA: QA_SAP_EFLOW, QA_MAYOREO_EFLOW, EFLOW_WMH" : null };
+  }
+  if (nombre === "rastrear_documento") return await pedir(supa, "rastrear_documento", a, conversacion, usuario);
+  if (nombre === "errores_recientes") return await pedir(supa, "errores_recientes", a, conversacion, usuario);
+  if (nombre === "consulta_sql") return await pedir(supa, "consulta_sql", { instancia: a.instancia, base: a.base, sql: a.sql, para_que: a.para_que }, conversacion, usuario);
+  return null;   // no es una herramienta de pruebas
+}
+
+// Texto de una consulta de pruebas para la base de conocimiento (memoria del asesor)
+export function textoConsultaPruebas(r: any) {
+  return [
+    `Vista: Asesor de pruebas funcionales y técnicas. Resultado: ${r.veredicto ?? "—"}${r.responsable ? ` · responsable: ${r.responsable}` : ""}`,
+    r.reformulacion && `Qué se probó: ${r.reformulacion}`, r.resumen && `Resumen: ${r.resumen}`, r.recomendacion && `Recomendación: ${r.recomendacion}`,
+    Array.isArray(r.recorrido) && r.recorrido.length && `Recorrido: ${r.recorrido.map((x: any) => `${x.etapa} [${x.sistema}] ${x.estado}: ${x.detalle}`).join(" · ")}`,
+    Array.isArray(r.causas_probables) && r.causas_probables.length && `Causas probables: ${r.causas_probables.map((x: any) => `${x.causa} (${x.probabilidad}; ${x.evidencia})`).join(" · ")}`,
+    Array.isArray(r.informacion_necesaria) && r.informacion_necesaria.length && `Información pedida: ${r.informacion_necesaria.join(" · ")}`,
+    r.analisis && `Análisis:\n${String(r.analisis).slice(0, 6000)}`,
+  ].filter(Boolean).join("\n");
+}

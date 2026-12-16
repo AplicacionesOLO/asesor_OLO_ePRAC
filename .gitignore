@@ -1,0 +1,17 @@
+# secretos
+.env
+.env.*
+!.env.example
+web/.env
+web/.env.*
+!web/.env.example
+# dependencias y compilados
+node_modules/
+web/dist/
+# worker
+worker/*.log
+worker/*.lock
+worker/.despachador.lock
+# varios
+.DS_Store
+Thumbs.db

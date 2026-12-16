@@ -1,0 +1,39 @@
+# Proyecto Supabase del Asesor OLO ePRAC (project_id = ref del proyecto en la nube)
+project_id = "asesor-olo-eprac"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+# Las APIs entre sistemas se autentican con x-api-key, no con JWT de usuario
+[functions.api]
+verify_jwt = false
+
+[functions.asesor]
+verify_jwt = true
+
+[functions.asesor-abstracto]
+verify_jwt = true
+
+[functions.asesor-voz]
+verify_jwt = true
+
+[functions.conocimiento]
+verify_jwt = true
