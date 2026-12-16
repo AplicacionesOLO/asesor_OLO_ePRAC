@@ -13,8 +13,8 @@ import { DESIGN, fecha } from "../../lib/constants.js";
 import { describir, siguiente, DIAS } from "../../lib/frecuencia.js";
 import { btn, th, td, input, Tarjeta, Aviso, Vacio } from "../../components/ui.jsx";
 
-const MOTOR = { equipo:["Equipo OLO", "#2563eb", "Lo corre el despachador en un equipo de la red de OLO"], permanente:["Permanente", "#0f766e", "Proceso que late cada 20 s; el despachador lo relanza si se cae"], nube:["Nube · pg_cron", "#7c3aed", "Corre dentro de la base de datos, sin depender de ningún equipo"] };
-const ESTADO_RUN = { ok:["OK", "#15803d"], error:["Error", "#b91c1c"], omitido:["Omitido", "#64748b"], en_curso:["En curso", "#2563eb"] };
+const MOTOR = { equipo:["Equipo OLO", "#334155", "Lo corre el despachador en un equipo de la red de OLO"], permanente:["Permanente", "#374151", "Proceso que late cada 20 s; el despachador lo relanza si se cae"], nube:["Nube · pg_cron", "#111827", "Corre dentro de la base de datos, sin depender de ningún equipo"] };
+const ESTADO_RUN = { ok:["OK", "#15803d"], error:["Error", "#b91c1c"], omitido:["Omitido", "#64748b"], en_curso:["En curso", "#334155"] };
 const hace = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} días`;
 
 export function Jobs() {
@@ -57,9 +57,9 @@ export function Jobs() {
           const vivo = j.motor === "permanente" ? latido != null && latido < 90 : null;
           const prox = c.por_condicion ? "Cuando hay trabajo" : j.motor === "permanente" ? "Siempre encendido" : c.frecuencia && j.ultima_ejecucion ? fecha(siguiente(c.frecuencia, new Date(j.ultima_ejecucion))) : "—";
           const [el, ec] = ESTADO_RUN[ult?.estado] || ["—", DESIGN.muted];
-          return <tr key={j.id} style={{ background: sel === j.id ? "#f5f3ff" : "transparent" }}>
+          return <tr key={j.id} style={{ background: sel === j.id ? "#f8fafc" : "transparent" }}>
             <td style={td}><button onClick={() => setSel(sel === j.id ? null : j.id)} style={{ background:"none", border:"none", padding:0, cursor:"pointer", textAlign:"left", fontFamily:DESIGN.font }}>
-              <div style={{ fontWeight:700, color:"#5b21b6", fontSize:13 }}>{j.nombre}</div><div style={{ fontSize:11.5, color:DESIGN.muted, maxWidth:360 }}>{j.descripcion}</div></button></td>
+              <div style={{ fontWeight:700, color:"#1f2937", fontSize:13 }}>{j.nombre}</div><div style={{ fontSize:11.5, color:DESIGN.muted, maxWidth:360 }}>{j.descripcion}</div></button></td>
             <td style={td}><span title={md} style={{ fontSize:11.5, fontWeight:700, color:mc, background:`${mc}12`, border:`1px solid ${mc}40`, borderRadius:6, padding:"2px 8px", whiteSpace:"nowrap" }}>{ml}</span>{j.equipo && <div style={{ fontSize:11, color:DESIGN.muted, marginTop:3 }}>{j.equipo}</div>}</td>
             <td style={td}>{vivo != null ? <b style={{ color: vivo ? "#15803d" : "#b91c1c" }}>{vivo ? "● Encendido" : "● Apagado"}</b>
               : puede("jobs.configurar") && !["despachador", "despachador_nube"].includes(j.id) ? <label style={{ display:"flex", gap:6, alignItems:"center", fontSize:12.5 }}><input type="checkbox" checked={!!c.activo} onChange={e => actualizar(j.id, { config:{ ...c, activo:e.target.checked } })}/>{c.activo ? "Activo" : "Inactivo"}</label>
@@ -95,11 +95,11 @@ function Detalle({ j, runs, editable, onGuardar }) {
         {["diaria", "semanal"].includes(f?.tipo) && <input disabled={!editable} type="time" value={f.hora} onChange={e => setF({ ...f, hora:e.target.value })} style={input} aria-label="Hora"/>}
         {f?.tipo === "semanal" && <div style={{ display:"flex", gap:3 }}>{[1, 2, 3, 4, 5, 6, 7].map(d => { const on = f.dias?.includes(d);
           return <button key={d} disabled={!editable} onClick={() => setF({ ...f, dias: on ? f.dias.filter(x => x !== d) : [...(f.dias || []), d].sort() })}
-            style={{ ...btn, padding:"5px 7px", background: on ? "#7c3aed" : DESIGN.sunken2, color: on ? "#fff" : DESIGN.inkSoft }}>{DIAS[d]}</button>; })}</div>}
+            style={{ ...btn, padding:"5px 7px", background: on ? "#111827" : DESIGN.sunken2, color: on ? "#fff" : DESIGN.inkSoft }}>{DIAS[d]}</button>; })}</div>}
       </div>}
       {j.motor === "equipo" && j.id !== "despachador" && <label style={{ display:"flex", gap:8, alignItems:"center", fontSize:12.5, color:DESIGN.inkSoft, marginTop:10 }}>Tiempo máximo (min)
         <input disabled={!editable} type="number" min="1" value={timeout} onChange={e => setTimeoutMin(e.target.value)} style={{ ...input, width:80 }}/></label>}
-      {editable && (conFrecuencia || j.motor === "equipo") && <button onClick={() => onGuardar({ ...j.config, ...(conFrecuencia ? { frecuencia:f } : {}), ...(timeout !== "" ? { timeout_min:Number(timeout) } : {}) })} style={{ ...btn, background:"#7c3aed", color:"#fff", marginTop:12 }}>Guardar configuración</button>}
+      {editable && (conFrecuencia || j.motor === "equipo") && <button onClick={() => onGuardar({ ...j.config, ...(conFrecuencia ? { frecuencia:f } : {}), ...(timeout !== "" ? { timeout_min:Number(timeout) } : {}) })} style={{ ...btn, background:"#111827", color:"#fff", marginTop:12 }}>Guardar configuración</button>}
       {j.limitaciones?.length > 0 && <><div style={{ fontSize:11, fontWeight:700, color:DESIGN.muted, letterSpacing:"0.06em", textTransform:"uppercase", margin:"14px 0 4px" }}>Limitaciones</div>
         <ul style={{ margin:0, paddingLeft:18, fontSize:12.5, color:DESIGN.inkSoft, display:"grid", gap:3 }}>{j.limitaciones.map((l, i) => <li key={i}>{l}</li>)}</ul></>}
     </Tarjeta>

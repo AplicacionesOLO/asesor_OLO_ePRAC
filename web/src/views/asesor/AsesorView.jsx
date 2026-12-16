@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // VISTAS DEL ASESOR (cada una según los permisos del usuario)
-// · Consultar: chat con el asesor en sus dos vistas — cambios (¿se puede hacer
-//   este cambio en el WMS?) y pruebas (¿llegó lo que envié? consulta EN VIVO las
-//   bases por el puente de datos). Edge Function «asesor».
+// · Asesor de cambios y Asesor de pruebas: dos módulos (menú, permiso y conversaciones
+//   propios) sobre la misma Edge Function «asesor». El de pruebas consulta EN VIVO las
+//   bases por el puente de datos.
 // · Documentación oficial ePRAC: cargador (EpracCargador), solicitudes de cambio
 //   con estado editable, desarrollos, interfaces y Excel. Nativo de este proyecto.
 // · Base de conocimiento: lo que sabe el BPA, por su API (Conocimiento.jsx).
@@ -18,15 +18,16 @@ import { AsesorVoz } from "./AsesorVoz.jsx";
 import { DESIGN } from "../../lib/constants.js";
 import { Markdown } from "../../components/Markdown.jsx";
 import { Conocimiento } from "./Conocimiento.jsx";
+import { Icono } from "../../components/iconos.jsx";
 
 const VEREDICTO = {
-  viable:             { label:"Viable",                color:"#15803d", bg:"#f0fdf4" },
-  viable_con_riesgos: { label:"Viable, con riesgos",   color:"#b45309", bg:"#fffbeb" },
-  no_recomendable:    { label:"No recomendable",       color:"#b91c1c", bg:"#fef2f2" },
-  falta_informacion:  { label:"Falta información",     color:"#475569", bg:"#f1f5f9" },
+  viable:             { label:"Viable",                color:"#15803d", bg:"#f9fafb" },
+  viable_con_riesgos: { label:"Viable, con riesgos",   color:"#b45309", bg:"#f9fafb" },
+  no_recomendable:    { label:"No recomendable",       color:"#b91c1c", bg:"#f9fafb" },
+  falta_informacion:  { label:"Falta información",     color:"#475569", bg:"#f9fafb" },
 };
 const ESTADOS = { aplicada:"Aplicada", en_desarrollo:"En desarrollo", pendiente:"Pendiente", rechazada:"Rechazada", por_definir:"Por definir" };
-const COLOR_ESTADO = { aplicada:"#15803d", en_desarrollo:"#2563eb", pendiente:"#b45309", rechazada:"#b91c1c", por_definir:"#64748b" };
+const COLOR_ESTADO = { aplicada:"#15803d", en_desarrollo:"#334155", pendiente:"#b45309", rechazada:"#b91c1c", por_definir:"#64748b" };
 const SEV = { alta:"#b91c1c", media:"#b45309", baja:"#15803d" };
 const th = { textAlign:"left", fontSize:10.5, fontWeight:700, color:DESIGN.muted, letterSpacing:"0.06em", textTransform:"uppercase", padding:"8px 10px", borderBottom:`1px solid ${DESIGN.border}`, background:DESIGN.sunken };
 const td = { fontSize:12.5, color:DESIGN.ink, padding:"8px 10px", borderBottom:`1px solid ${DESIGN.border}`, verticalAlign:"top" };
@@ -37,7 +38,7 @@ export function AsesorView({ seccion, verSol, setVerSol, irA }) {
   if (seccion === "eprac") return <DocumentacionEprac verSol={verSol} setVerSol={setVerSol}/>;
   if (seccion === "conocimiento") return <Conocimiento/>;
   if (seccion === "abstracto") return <Abstracto/>;
-  return <Consultar onVerSolicitud={id => { setVerSol(id); irA("eprac"); }}/>;
+  return <Consultar modo={seccion === "pruebas" ? "pruebas" : "cambios"} onVerSolicitud={id => { setVerSol(id); irA("eprac"); }}/>;
 }
 
 // ── Consultar: conversación con el asesor ───────────────────────────────────
@@ -46,25 +47,25 @@ const EJEMPLOS = ["¿Ya se pidió a ePRAC que las reglas USA_LECTOR_HH se puedan
   "¿Se puede asignar una misma expedición a dos camiones en el carga camión?",
   "Queremos agregar la fecha prometida del pedido en Órdenes de Expedición: ¿es posible y qué afecta?"];
 
-// Dos vistas del MISMO asesor (mismo chat, mismas conversaciones y memoria): cambia la
-// apariencia, el foco de las instrucciones y lo que puede consultar.
+// Dos módulos del asesor (misma Edge Function, distinto foco): cada uno con su menú,
+// su permiso (asesor.cambios / asesor.pruebas) y sus propias conversaciones.
 const SKINS = {
-  cambios: { titulo:"Asesor de cambios", corto:"Cambios", icono:"✦", color:"#7c3aed", suave:"#faf5ff", borde:"#ddd6fe", claro:"#c4b5fd",
+  cambios: { titulo:"Asesor de cambios", corto:"Cambios", icono:"", color:"#111827", suave:"#f9fafb", borde:"#e5e7eb", claro:"#9ca3af",
     pregunta:"¿Qué cambio quieres hacer en el WMS?",
     sub:"El asesor revisa las solicitudes de cambio a ePRAC, la estructura de las bases, las pantallas y los procesos, y te dice si es viable, qué implica y qué recomienda. Puedes repreguntar sobre la misma idea.",
     ejemplos: EJEMPLOS, placeholder:"Describe el cambio o el problema…", pensando:"está revisando solicitudes, tablas, pantallas y procesos" },
-  pruebas: { titulo:"Asesor de pruebas funcionales y técnicas", corto:"Pruebas", icono:"⚗", color:"#0f766e", suave:"#f0fdfa", borde:"#99f6e4", claro:"#5eead4",
+  pruebas: { titulo:"Asesor de pruebas funcionales y técnicas", corto:"Pruebas", icono:"", color:"#111827", suave:"#f9fafb", borde:"#e5e7eb", claro:"#9ca3af",
     pregunta:"¿Qué enviaste y qué quieres comprobar?",
     sub:"Consulta EN VIVO y en solo lectura las bases de eFlow, eIntegra (EPA, COFERSA, MAYOREO) y Torre de Control, en QA y producción: te dice si lo que enviaste llegó, en qué punto se quedó y qué pudo fallar, con la evidencia, antes de escalar a ePRAC. Si no llegó, te pide lo que mandaste para encontrar el error.",
     ejemplos:["Envié las curvas de la expedición 4500123456 de EPA a QA hace una hora: ¿llegaron?", "La expedición 80012345 de COFERSA no aparece en eFlow de producción: ¿qué pasó?", "¿Qué errores de interfaz hubo hoy en producción para EPA?"],
-    placeholder:"Número de documento, cliente, ambiente y qué enviaste… (puedes adjuntar el JSON, XML o Excel enviado)", pensando:"está consultando las bases de QA y producción" },
+    placeholder:"Documento, cliente, ambiente y qué enviaste…", pensando:"está consultando las bases de QA y producción" },
 };
 const VEREDICTO_PRUEBA = {
-  llego_ok:          { label:"Llegó bien",          color:"#15803d", bg:"#f0fdf4" },
-  llego_con_errores: { label:"Llegó con errores",   color:"#b91c1c", bg:"#fef2f2" },
-  en_proceso:        { label:"En proceso",          color:"#2563eb", bg:"#eff6ff" },
-  no_llego:          { label:"No llegó",            color:"#b91c1c", bg:"#fef2f2" },
-  falta_informacion: { label:"Falta información",   color:"#475569", bg:"#f1f5f9" },
+  llego_ok:          { label:"Llegó bien",          color:"#15803d", bg:"#f9fafb" },
+  llego_con_errores: { label:"Llegó con errores",   color:"#b91c1c", bg:"#f9fafb" },
+  en_proceso:        { label:"En proceso",          color:"#334155", bg:"#f8fafc" },
+  no_llego:          { label:"No llegó",            color:"#b91c1c", bg:"#f9fafb" },
+  falta_informacion: { label:"Falta información",   color:"#475569", bg:"#f9fafb" },
 };
 const esPrueba = (t) => t?.modo === "pruebas" || t?.respuesta?.modo === "pruebas";
 const veredictoDe = (t) => (esPrueba(t) ? VEREDICTO_PRUEBA : VEREDICTO)[t?.respuesta?.veredicto] || VEREDICTO.falta_informacion;
@@ -84,11 +85,10 @@ function usePuente(activo) {
   return p;
 }
 
-function Consultar({ onVerSolicitud }) {
+const modoDe = (r) => (r?.modo === "pruebas" ? "pruebas" : "cambios");
+
+function Consultar({ modo, onVerSolicitud }) {
   const { puede, perfil: profile } = useAuth();
-  const vistas = Object.keys(SKINS).filter(k => puede(`asesor.${k}`));
-  const [modoElegido, setModo] = useState(null);      // vista: cambios | pruebas (según permisos)
-  const modo = vistas.includes(modoElegido) ? modoElegido : vistas[0] || "cambios";
   const sk = SKINS[modo];
   const isAdmin = puede("asesor.conversaciones.eliminar");
   const puedeVoz = puede("asesor.voz");
@@ -131,8 +131,8 @@ function Consultar({ onVerSolicitud }) {
     const { data } = await supabase.from("asesor_consultas").select("id,conversacion,pregunta,respuesta,modelo,tokens_entrada,tokens_salida,herramientas,duracion_ms,created_at,adjuntos,modo").order("created_at", { ascending:false }).limit(300);
     const g = new Map();
     (data || []).forEach(r => { const k = r.conversacion || `c-${r.id}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r); });
-    setHilos([...g.entries()].map(([id, rows]) => ({ id, rows: rows.slice().reverse(), ultima: rows[0] })));
-  }, []);
+    setHilos([...g.entries()].map(([id, rows]) => ({ id, rows: rows.slice().reverse(), ultima: rows[0] })).filter(h => modoDe(h.ultima) === modo));
+  }, [modo]);
   useEffect(() => { const t = setTimeout(cargarHilos, 0); return () => clearTimeout(t); }, [cargarHilos]);
   useEffect(() => { finRef.current?.scrollIntoView({ behavior:"smooth", block:"end" }); }, [turnos]);
   useEffect(() => {                                   // segundos transcurridos mientras piensa
@@ -191,7 +191,6 @@ function Consultar({ onVerSolicitud }) {
     await consultar(pregunta, false, listos);
   };
   const abrirHilo = h => { if (cargando) return; setConv(h.id); setModal(null);
-    setModo(h.ultima.modo === "pruebas" ? "pruebas" : "cambios");   // si no tiene permiso para esa vista, se queda en la suya
     setTurnos(h.rows.map(r => ({ pregunta:r.pregunta, modo:r.modo || "cambios", respuesta:r.respuesta, modelo:r.modelo, tokens:{ entrada:r.tokens_entrada, salida:r.tokens_salida }, herramientas:r.herramientas, duracion_ms:r.duracion_ms, created_at:r.created_at, adjuntos:r.adjuntos || [] })));
     rehidratarAdjuntos(h); };
   // Texto de los adjuntos de una conversación guardada: el análisis de Conocimiento abstracto o la solicitud procesada
@@ -228,46 +227,41 @@ function Consultar({ onVerSolicitud }) {
   };
 
   return <div style={{ display:"grid", gridTemplateColumns:"minmax(0, 1fr) 290px", gap:16, alignItems:"start" }}>
-    <style>{`@keyframes asesorPunto { 0%,80%,100% { opacity:.25 } 40% { opacity:1 } }`}</style>
-    <div style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:12, display:"flex", flexDirection:"column", height:"calc(100vh - 230px)", minHeight:460, overflow:"hidden" }}>
-      <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", padding:"10px 12px", borderBottom:`1px solid ${DESIGN.border}`, background:`linear-gradient(90deg, ${sk.suave}, #fff)` }}>
-        <div style={{ display:"flex", gap:3, background:DESIGN.sunken2, borderRadius:10, padding:3 }} role="tablist" aria-label="Vista del asesor">
-          {Object.entries(SKINS).filter(([id]) => vistas.includes(id)).map(([id, k]) => { const on = modo === id;
-            return <button key={id} role="tab" aria-selected={on} onClick={() => setModo(id)} disabled={cargando} title={k.titulo}
-              style={{ fontSize:13, fontWeight:on ? 800 : 600, color:on ? "#fff" : DESIGN.inkSoft, background:on ? k.color : "transparent", border:"none", borderRadius:8, padding:"6px 12px", cursor:cargando ? "default" : "pointer", fontFamily:DESIGN.font, whiteSpace:"nowrap" }}>
-              {k.icono} {k.titulo}</button>; })}
-        </div>
+    <style>{`@keyframes asesorPunto { 0%,80%,100% { opacity:.25 } 40% { opacity:1 } } .asesor-ejemplo:hover { border-color:#9ca3af !important; background:#f9fafb !important; } .asesor-hilo:hover { background:#f9fafb !important; }`}</style>
+    <div style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, display:"flex", flexDirection:"column", height:"calc(100vh - 124px)", minHeight:480, overflow:"hidden" }}>
+      <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", padding:"10px 12px", borderBottom:`1px solid ${DESIGN.border}`, background:"#fff", minHeight:50 }}>
+        <span style={{ fontSize:13, fontWeight:600, color:"#111827" }}>{turnos.length ? (turnos[0].pregunta.length > 70 ? turnos[0].pregunta.slice(0, 70) + "…" : turnos[0].pregunta) : "Nueva conversación"}</span>
         {modo === "pruebas" && <>
-          <span title={puente?.equipo ? `Puente de datos en ${puente.equipo}` : "Puente de datos"} style={{ fontSize:12, fontWeight:700, color: puenteVivo ? "#15803d" : "#b91c1c", background: puenteVivo ? "#f0fdf4" : "#fef2f2", border:`1px solid ${puenteVivo ? "#bbf7d0" : "#fecaca"}`, borderRadius:999, padding:"3px 10px" }}>
-            ● {puente == null ? "Revisando conexión…" : puenteVivo ? "Conectado a las bases (QA y PROD)" : "Sin conexión a las bases"}</span>
+          <span title={puente?.equipo ? `Puente de datos en ${puente.equipo}` : "Puente de datos"} style={{ display:"inline-flex", alignItems:"center", gap:6, fontSize:12, fontWeight:500, color:"#374151", border:"1px solid #e5e7eb", borderRadius:999, padding:"3px 10px" }}>
+            <span style={{ width:7, height:7, borderRadius:"50%", background: puente == null ? "#9ca3af" : puenteVivo ? "#16a34a" : "#dc2626" }}/>{puente == null ? "Revisando conexión…" : puenteVivo ? "Conectado a las bases (QA y PROD)" : "Sin conexión a las bases"}</span>
           {[["Cliente", cliente, setCliente, ["", "EPA", "COFERSA", "MAYOREO"]], ["Ambiente", ambiente, setAmbiente, ["", "QA", "PROD"]]].map(([l, v, set, ops]) =>
             <select key={l} value={v} onChange={e => set(e.target.value)} title={`${l} de la prueba (se le indica al asesor)`}
-              style={{ fontSize:12.5, padding:"4px 6px", border:`1px solid ${sk.borde}`, borderRadius:7, fontFamily:DESIGN.font, color:DESIGN.ink, background:"#fff" }}>
+              style={{ fontSize:12.5, padding:"4px 6px", border:"1px solid #d1d5db", borderRadius:7, fontFamily:DESIGN.font, color:DESIGN.ink, background:"#fff" }}>
               {ops.map(o => <option key={o} value={o}>{o ? `${l}: ${o}` : `${l}: cualquiera`}</option>)}</select>)}
         </>}
         {!voz && puedeVoz && <button onClick={() => { setAvisosVoz([]); setVoz(true); }} title="Conversación de voz en tiempo real con el asesor (micrófono)"
-          style={{ marginLeft:"auto", fontSize:13, fontWeight:700, color:"#fff", background:sk.color, border:"none", borderRadius:8, padding:"7px 14px", cursor:"pointer", fontFamily:DESIGN.font }}>🎙 Hablar con el asesor</button>}
+          style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:7, fontSize:12.5, fontWeight:600, color:"#111827", background:"#fff", border:"1px solid #d1d5db", borderRadius:7, padding:"6px 12px", cursor:"pointer", fontFamily:DESIGN.font }}><Icono n="microfono" t={15}/>Hablar con el asesor</button>}
       </div>
-      {modo === "pruebas" && puente && !puenteVivo && <div style={{ fontSize:12.5, color:"#991b1b", background:"#fef2f2", borderBottom:"1px solid #fecaca", padding:"6px 12px", lineHeight:1.45 }}>
+      {modo === "pruebas" && puente && !puenteVivo && <div style={{ fontSize:12, color:"#4b5563", background:"#f9fafb", borderBottom:"1px solid #e5e7eb", padding:"7px 14px", lineHeight:1.5 }}>
         El puente de datos no está encendido{puente.hace != null ? ` (último latido hace ${Math.round(puente.hace / 60)} min${puente.equipo ? ` en ${puente.equipo}` : ""})` : ""}: el asesor responderá con lo que sabe, sin consultar las bases. Se enciende con <code>node worker/puente.js</code> en un equipo de la red de OLO (el despachador lo relanza solo en máximo 5 minutos).</div>}
       {voz && <AsesorVoz onConsultar={q => consultar(q, true, [], todosLosAdjuntos().filter(a => !a.enviado))} obtenerAdjuntos={todosLosAdjuntos} avisos={avisosVoz} onCerrar={() => setVoz(false)}/>}
       <div style={{ flex:1, overflowY:"auto", padding:"18px 18px 8px", display:"flex", flexDirection:"column", gap:14 }}>
         {!turnos.length && <div style={{ margin:"auto 0", textAlign:"center", color:DESIGN.muted }}>
-          <div style={{ fontSize:28, color:sk.color }}>{sk.icono}</div>
-          <div style={{ fontSize:11.5, fontWeight:800, color:sk.color, letterSpacing:"0.08em", textTransform:"uppercase", marginTop:2 }}>{sk.titulo}</div>
-          <div style={{ fontSize:15, fontWeight:700, color:DESIGN.ink, marginTop:4 }}>{sk.pregunta}</div>
-          <div style={{ fontSize:12.5, marginTop:4, lineHeight:1.5, maxWidth:580, marginInline:"auto" }}>{sk.sub}</div>
-          <div style={{ display:"flex", flexDirection:"column", gap:6, alignItems:"center", marginTop:14 }}>
-            {sk.ejemplos.map(x => <button key={x} onClick={() => enviar(x)} style={{ fontSize:12.5, color:sk.color, background:sk.suave, border:`1px solid ${sk.borde}`, borderRadius:999, padding:"6px 14px", cursor:"pointer", fontFamily:DESIGN.font }}>{x}</button>)}
+          <div style={{ width:44, height:44, borderRadius:10, border:"1px solid #e5e7eb", display:"grid", placeItems:"center", margin:"0 auto", color:"#111827" }}><Icono n={modo} t={22}/></div>
+          <div style={{ fontSize:18, fontWeight:650, color:"#111827", marginTop:14, letterSpacing:"-0.01em" }}>{sk.pregunta}</div>
+          <div style={{ fontSize:13, color:"#6b7280", marginTop:6, lineHeight:1.6, maxWidth:600, marginInline:"auto" }}>{sk.sub}</div>
+          <div style={{ fontSize:10.5, fontWeight:600, color:"#9ca3af", letterSpacing:"0.08em", textTransform:"uppercase", margin:"26px 0 8px" }}>Ejemplos</div>
+          <div style={{ display:"grid", gap:6, maxWidth:600, marginInline:"auto" }}>
+            {sk.ejemplos.map(x => <button key={x} onClick={() => enviar(x)} className="asesor-ejemplo" style={{ textAlign:"left", fontSize:13, color:"#374151", background:"#fff", border:"1px solid #e5e7eb", borderRadius:8, padding:"10px 14px", cursor:"pointer", fontFamily:DESIGN.font, lineHeight:1.45 }}>{x}</button>)}
           </div>
         </div>}
         {turnos.map((t, i) => <Fragment key={i}>
-          <div style={{ alignSelf:"flex-end", maxWidth:"75%", background:SKINS[t.modo || "cambios"].color, color:"#fff", borderRadius:"14px 14px 4px 14px", padding:"9px 13px", fontSize:13.5, lineHeight:1.5, whiteSpace:"pre-wrap" }}>{t.pregunta}
+          <div style={{ alignSelf:"flex-end", maxWidth:"75%", background:"#111827", color:"#fff", borderRadius:"12px 12px 3px 12px", padding:"9px 13px", fontSize:13.5, lineHeight:1.5, whiteSpace:"pre-wrap" }}>{t.pregunta}
             {t.adjuntos?.length > 0 && <div style={{ display:"grid", gap:3, marginTop:6, whiteSpace:"normal" }}>{t.adjuntos.map((a, k) => <div key={k} style={{ fontSize:11.5, background:"rgba(255,255,255,0.16)", borderRadius:6, padding:"3px 7px" }}>
               {ICONO_ADJ[a.tipo] || "📎"} {a.nombre} <span style={{ opacity:0.85 }}>→ {a.error ? `no se guardó: ${a.error}` : t.cargando && !a.ref ? `guardando en ${DESTINOS[a.destino]}…` : `guardado en ${DESTINOS[a.destino]}`}</span></div>)}</div>}
           </div>
           {t.cargando ? <div style={{ alignSelf:"flex-start", maxWidth:"80%", background:DESIGN.sunken, border:`1px solid ${DESIGN.border}`, borderRadius:"14px 14px 14px 4px", padding:"10px 14px", fontSize:13, color:DESIGN.inkSoft }}>
-              <span style={{ fontWeight:700, color:SKINS[t.modo || "cambios"].color }}>{SKINS[t.modo || "cambios"].icono} Asesor</span> {SKINS[t.modo || "cambios"].pensando}
+              <span style={{ fontWeight:600, color:"#111827" }}>Asesor</span> {SKINS[t.modo || "cambios"].pensando}
               <span style={{ marginLeft:4 }}>{[0, 1, 2].map(k => <span key={k} style={{ animation:`asesorPunto 1.2s ${k * 0.2}s infinite` }}>•</span>)}</span>
               <span style={{ marginLeft:8, fontSize:11.5, color:DESIGN.muted }}>{seg} s</span>
             </div>
@@ -290,37 +284,37 @@ function Consultar({ onVerSolicitud }) {
         </div>)}
       </div>}
       <div onDragOver={e => { e.preventDefault(); setArrastre(true); }} onDragLeave={() => setArrastre(false)} onDrop={e => { e.preventDefault(); setArrastre(false); agregarArchivos(e.dataTransfer.files); }}
-        style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"10px 12px", display:"flex", gap:8, alignItems:"flex-end", background: arrastre ? "#faf5ff" : "transparent" }}>
+        style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"10px 12px", display:"flex", gap:8, alignItems:"flex-end", background: arrastre ? "#f3f4f6" : "#fff" }}>
         <button onClick={() => inputArchivos.current?.click()} disabled={cargando} title={`Adjuntar fotos, capturas, videos cortos, PDF, Word, Excel (p. ej. los registros de una prueba) o correos (hasta ${MAX_MB} MB c/u). También puedes arrastrarlos o pegar una captura.`}
-          style={{ ...btn, background:DESIGN.sunken2, color:DESIGN.inkSoft, padding:"10px 12px", fontSize:15 }}>📎</button>
+          style={{ ...btn, background:"#fff", border:"1px solid #d1d5db", color:"#4b5563", padding:"8px 9px", display:"grid", placeItems:"center" }} aria-label="Adjuntar archivos"><Icono n="clip" t={18}/></button>
         <input ref={inputArchivos} type="file" multiple accept="image/*,video/*,.pdf,.docx,.xlsx,.xlsm,.txt,.eml,.md,.csv" style={{ display:"none" }} onChange={e => { agregarArchivos(e.target.files); e.target.value = ""; }}/>
         <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={Math.min(5, Math.max(1, texto.split("\n").length))}
           onPaste={e => { const imgs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/")); if (imgs.length) { e.preventDefault(); agregarArchivos(imgs.map((f, i) => new File([f], `captura-${Date.now()}-${i}.png`, { type:f.type }))); } }}
           onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } }}
           placeholder={turnos.length ? (modo === "pruebas" ? "Sigue con la prueba: pega lo que enviaste, otro número, «¿y en PROD?»… (Enter para enviar)" : "Repregunta o afina el cambio… (Enter para enviar, Shift+Enter para salto de línea)") : sk.placeholder}
-          style={{ flex:1, boxSizing:"border-box", fontSize:14, fontFamily:DESIGN.font, padding:"9px 12px", border:`1px solid ${DESIGN.borderStrong}`, borderRadius:10, resize:"none", lineHeight:1.45 }}/>
-        <button onClick={() => enviar()} disabled={cargando || preparando || (!texto.trim() && !adj.some(a => !a.error))} style={{ ...btn, color:"#fff", background: cargando || preparando || (!texto.trim() && !adj.some(a => !a.error)) ? sk.claro : sk.color, padding:"10px 16px" }}>{cargando ? "…" : preparando ? "Preparando…" : "Enviar"}</button>
+          style={{ flex:1, boxSizing:"border-box", fontSize:14, fontFamily:DESIGN.font, padding:"9px 12px", border:"1px solid #d1d5db", borderRadius:8, resize:"none", lineHeight:1.45, outline:"none" }}/>
+        <button onClick={() => enviar()} disabled={cargando || preparando || (!texto.trim() && !adj.some(a => !a.error))} style={{ ...btn, color:"#fff", background: cargando || preparando || (!texto.trim() && !adj.some(a => !a.error)) ? "#9ca3af" : "#111827", padding:"9px 16px", display:"inline-flex", alignItems:"center", gap:6 }}>{cargando ? "…" : preparando ? "Preparando…" : <>Enviar <Icono n="enviar" t={15}/></>}</button>
       </div>
     </div>
 
-    <aside style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:12, padding:"12px 14px", position:"sticky", top:16, maxHeight:"calc(100vh - 230px)", overflowY:"auto" }}>
-      <button onClick={nueva} disabled={cargando} style={{ ...btn, width:"100%", color:sk.color, background:sk.suave, border:`1px solid ${sk.borde}`, marginBottom:10 }}>＋ Nueva conversación</button>
-      <div style={{ fontSize:11, fontWeight:700, color:DESIGN.muted, letterSpacing:"0.08em", marginBottom:6 }}>CONVERSACIONES</div>
+    <aside style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, padding:"12px", position:"sticky", top:80, maxHeight:"calc(100vh - 124px)", overflowY:"auto" }}>
+      <button onClick={nueva} disabled={cargando} style={{ ...btn, width:"100%", color:"#fff", background:"#111827", marginBottom:14, display:"flex", alignItems:"center", justifyContent:"center", gap:6, padding:"8px 13px" }}><Icono n="mas" t={15}/>Nueva conversación</button>
+      <div style={{ fontSize:10.5, fontWeight:600, color:"#9ca3af", letterSpacing:"0.08em", textTransform:"uppercase", padding:"0 6px", marginBottom:6 }}>Conversaciones</div>
       {!hilos.length && <div style={{ fontSize:12.5, color:DESIGN.muted }}>Todavía no hay conversaciones.</div>}
-      {hilos.map(h => { const v = veredictoDe(h.ultima), activo = h.id === conv, hk = SKINS[h.ultima.modo === "pruebas" ? "pruebas" : "cambios"];
+      {hilos.map(h => { const v = veredictoDe(h.ultima), activo = h.id === conv;
         return <div key={h.id} style={{ position:"relative" }}>
         {isAdmin && <button onClick={() => eliminarHilo(h)} title="Eliminar conversación: también sale de la memoria del asesor"
-          style={{ position:"absolute", right:2, top:6, zIndex:1, background:"none", border:"none", color:DESIGN.mutedSoft, cursor:"pointer", fontSize:13, padding:"2px 4px" }}>🗑</button>}
-        <button onClick={() => abrirHilo(h)} style={{ display:"block", width:"100%", textAlign:"left", paddingRight:22, background: activo ? "#faf5ff" : "none", border:"none", borderRadius:8, borderBottom:`1px solid ${DESIGN.border}`, padding:"8px 6px", cursor:"pointer", fontFamily:DESIGN.font }}>
+          aria-label="Eliminar conversación" style={{ position:"absolute", right:4, top:8, zIndex:1, background:"none", border:"none", color:"#9ca3af", cursor:"pointer", padding:2, display:"grid" }}><Icono n="basura" t={14}/></button>}
+        <button onClick={() => abrirHilo(h)} className="asesor-hilo" style={{ display:"block", width:"100%", textAlign:"left", background: activo ? "#f3f4f6" : "#fff", border:"none", borderRadius:7, padding:"9px 24px 9px 8px", marginBottom:2, cursor:"pointer", fontFamily:DESIGN.font }}>
           <div style={{ fontSize:12.5, color:DESIGN.ink, lineHeight:1.35, overflow:"hidden", display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", fontWeight: activo ? 700 : 400 }}>{h.rows[0].pregunta}</div>
-          <div style={{ fontSize:11, marginTop:3 }}><span title={hk.titulo} style={{ color:hk.color, fontWeight:700 }}>{hk.icono} {hk.corto}</span> · <b style={{ color:v.color }}>{v.label}</b> <span style={{ color:DESIGN.muted }}>· {h.rows.length > 1 ? `${h.rows.length} mensajes · ` : ""}{fecha(h.ultima.created_at)}</span></div>
+          <div style={{ fontSize:11, marginTop:4, display:"flex", alignItems:"center", gap:5, flexWrap:"wrap" }}><span style={{ width:6, height:6, borderRadius:"50%", background:v.color, flex:"none" }}/><span style={{ color:"#374151", fontWeight:600 }}>{v.label}</span> <span style={{ color:"#9ca3af" }}>· {h.rows.length > 1 ? `${h.rows.length} mensajes · ` : ""}{fecha(h.ultima.created_at)}</span></div>
         </button></div>; })}
     </aside>
 
     {modal && <div onClick={() => setModal(null)} style={{ position:"fixed", inset:0, background:"rgba(15,23,42,.45)", zIndex:900, display:"flex", alignItems:"flex-start", justifyContent:"center", padding:"4vh 16px", overflowY:"auto" }}>
       <div onClick={e => e.stopPropagation()} style={{ width:"min(1000px, 100%)", background:"#fff", borderRadius:14, boxShadow:"0 24px 60px rgba(15,23,42,.3)", padding:"6px 8px 12px" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"8px 12px 0" }}>
-          <span style={{ fontSize:12, fontWeight:700, color:SKINS[esPrueba(modal) ? "pruebas" : "cambios"].color, letterSpacing:"0.06em" }}>{esPrueba(modal) ? "⚗ RESULTADO DE LA PRUEBA" : "✦ ANÁLISIS COMPLETO"}</span>
+          <span style={{ fontSize:11, fontWeight:600, color:"#6b7280", letterSpacing:"0.08em", textTransform:"uppercase" }}>{esPrueba(modal) ? "Resultado de la prueba" : "Análisis completo"}</span>
           <button onClick={() => setModal(null)} title="Cerrar (Esc)" style={{ background:"none", border:"none", fontSize:18, color:DESIGN.muted, cursor:"pointer" }}>✕</button>
         </div>
         {esPrueba(modal) ? <ResultadoPrueba r={modal}/> : <Resultado r={modal} onVerSolicitud={id => { setModal(null); onVerSolicitud(id); }}/>}
@@ -331,11 +325,11 @@ function Consultar({ onVerSolicitud }) {
 
 // Respuesta del asesor como burbuja: veredicto, resumen y recomendación; el resto en el modal
 function Burbuja({ t, onVer }) {
-  const x = t.respuesta || {}, v = veredictoDe(t), k = SKINS[esPrueba(t) ? "pruebas" : "cambios"], prueba = esPrueba(t);
-  return <div style={{ alignSelf:"flex-start", maxWidth:"82%", background:"#fff", border:`1px solid ${DESIGN.border}`, borderLeft:`4px solid ${v.color}`, borderRadius:"14px 14px 14px 4px", padding:"11px 14px", boxShadow:DESIGN.shadowCard }}>
+  const x = t.respuesta || {}, v = veredictoDe(t), prueba = esPrueba(t);
+  return <div style={{ alignSelf:"flex-start", maxWidth:"82%", background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:"12px 12px 12px 3px", padding:"12px 15px" }}>
     <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", marginBottom:6 }}>
-      <span style={{ fontSize:12, fontWeight:700, color:k.color }}>{k.icono} {prueba ? "Asesor de pruebas" : "Asesor"}</span>
-      <span style={{ fontSize:12, fontWeight:800, color:v.color, background:v.bg, border:`1px solid ${v.color}55`, borderRadius:6, padding:"2px 9px" }}>{v.label}</span>
+      <span style={{ fontSize:12, fontWeight:600, color:"#111827" }}>{prueba ? "Asesor de pruebas" : "Asesor de cambios"}</span>
+      <span style={{ display:"inline-flex", alignItems:"center", gap:6, fontSize:12, fontWeight:600, color:"#374151", border:"1px solid #e5e7eb", borderRadius:6, padding:"2px 9px" }}><span style={{ width:7, height:7, borderRadius:"50%", background:v.color }}/>{v.label}</span>
       {prueba && x.responsable && x.responsable !== "nadie" && <span style={{ fontSize:11.5, color:DESIGN.inkSoft }}>Lo resuelve: <b>{RESPONSABLE[x.responsable] || x.responsable}</b></span>}
     </div>
     {prueba && x.recorrido?.length > 0 && <div style={{ display:"flex", gap:4, flexWrap:"wrap", margin:"2px 0 8px" }}>{x.recorrido.map((e, i) => <span key={i} title={`${e.sistema}: ${e.detalle}`}
@@ -346,7 +340,7 @@ function Burbuja({ t, onVer }) {
       <b>Para seguir, mándame:</b><ul style={{ margin:"3px 0 0", paddingLeft:18 }}>{x.informacion_necesaria.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
     {x.recomendacion && <div style={{ fontSize:12.5, color:DESIGN.inkSoft, lineHeight:1.5, marginTop:8, background:v.bg, borderRadius:8, padding:"7px 10px" }}><b style={{ color:v.color }}>Recomendación: </b>{x.recomendacion}</div>}
     <div style={{ display:"flex", gap:10, alignItems:"center", flexWrap:"wrap", marginTop:9 }}>
-      <button onClick={onVer} style={{ ...btn, fontSize:12, color:"#fff", background:k.color, padding:"5px 12px" }}>{prueba ? "Ver evidencia completa" : "Ver análisis completo"}</button>
+      <button onClick={onVer} style={{ ...btn, fontSize:12, fontWeight:600, color:"#111827", background:"#fff", border:"1px solid #d1d5db", padding:"5px 12px" }}>{prueba ? "Ver evidencia completa" : "Ver análisis completo"}</button>
       <span style={{ fontSize:11, color:DESIGN.muted }}>
         {[prueba && x.consultas_bd?.length && `${x.consultas_bd.length} consultas a las bases`, prueba && x.causas_probables?.length && `${x.causas_probables.length} causas probables`, x.implicaciones?.length && `${x.implicaciones.length} implicaciones`, x.solicitudes_relacionadas?.length && `${x.solicitudes_relacionadas.length} precedentes`, x.fuentes?.length && `${x.fuentes.length} fuentes`, t.duracion_ms && `${Math.round(t.duracion_ms / 1000)} s`].filter(Boolean).join(" · ")}
       </span>
@@ -360,10 +354,10 @@ const ESTADO_ETAPA = { ok:{ icono:"✓", color:"#15803d", label:"OK" }, error:{ 
 function ResultadoPrueba({ r }) {
   const x = r.respuesta || {}, v = veredictoDe(r);
   const [verHerr, setVerHerr] = useState(false);
-  return <div style={{ marginTop:14, background:"#fff", border:`1px solid ${DESIGN.border}`, borderTop:`4px solid ${v.color}`, borderRadius:12, padding:"16px 18px" }}>
+  return <div style={{ marginTop:14, background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, padding:"16px 18px" }}>
     {r.pregunta && <div style={{ fontSize:12, color:DESIGN.muted, marginBottom:8 }}>«{r.pregunta}»</div>}
     <div style={{ display:"flex", gap:10, alignItems:"center", flexWrap:"wrap" }}>
-      <span style={{ fontSize:14, fontWeight:800, color:v.color, background:v.bg, border:`1px solid ${v.color}55`, borderRadius:8, padding:"5px 12px" }}>{v.label}</span>
+      <span style={{ display:"inline-flex", alignItems:"center", gap:7, fontSize:13.5, fontWeight:600, color:"#111827", border:"1px solid #e5e7eb", borderRadius:7, padding:"5px 12px" }}><span style={{ width:8, height:8, borderRadius:"50%", background:v.color }}/>{v.label}</span>
       {x.reformulacion && <span style={{ fontSize:13.5, color:DESIGN.inkSoft }}>{x.reformulacion}</span>}
       {x.responsable && <span style={{ fontSize:12.5, color:DESIGN.inkSoft, marginLeft:"auto" }}>Lo resuelve: <b style={{ color:DESIGN.ink }}>{RESPONSABLE[x.responsable] || x.responsable}</b></span>}
     </div>
@@ -397,7 +391,7 @@ function ResultadoPrueba({ r }) {
     {x.fuentes?.length > 0 && <Caja titulo={`Fuentes · ${x.fuentes.length}`}><div style={{ display:"flex", gap:5, flexWrap:"wrap" }}>{x.fuentes.map(f => <span key={f.id} style={{ fontSize:11.5, color:"#475569", background:"#47556912", border:"1px solid #47556940", borderRadius:5, padding:"2px 8px" }}>{f.titulo || f.id}</span>)}</div></Caja>}
     <div style={{ marginTop:14, paddingTop:10, borderTop:`1px solid ${DESIGN.border}`, fontSize:11.5, color:DESIGN.muted, display:"flex", gap:10, flexWrap:"wrap", alignItems:"center" }}>
       <span>{r.modelo} · {r.tokens?.entrada ? `${Math.round(r.tokens.entrada / 1000)}k tokens de entrada, ${((r.tokens.salida || 0) / 1000).toFixed(1)}k de salida` : ""}{r.duracion_ms ? ` · ${Math.round(r.duracion_ms / 1000)} s` : ""}</span>
-      {r.herramientas?.length > 0 && <button onClick={() => setVerHerr(v => !v)} style={{ background:"none", border:"none", padding:0, color:"#2563eb", cursor:"pointer", fontFamily:DESIGN.font, fontSize:11.5 }}>{verHerr ? "▾" : "▸"} {r.herramientas.length} consultas del agente</button>}
+      {r.herramientas?.length > 0 && <button onClick={() => setVerHerr(v => !v)} style={{ background:"none", border:"none", padding:0, color:"#334155", cursor:"pointer", fontFamily:DESIGN.font, fontSize:11.5 }}>{verHerr ? "▾" : "▸"} {r.herramientas.length} consultas del agente</button>}
     </div>
     {verHerr && <ol style={{ margin:"6px 0 0", paddingLeft:20, fontSize:11.5, color:DESIGN.inkSoft }}>{r.herramientas.map((h, k) => <li key={k}><code>{h.herramienta}</code> {JSON.stringify(h.args)}</li>)}</ol>}
   </div>;
@@ -411,10 +405,10 @@ function Resultado({ r, onVerSolicitud }) {
   const x = r.respuesta || {}, v = VEREDICTO[x.veredicto] || VEREDICTO.falta_informacion, a = x.afecta || {};
   const [verHerr, setVerHerr] = useState(false);
   const chips = (xs, color) => <div style={{ display:"flex", gap:5, flexWrap:"wrap" }}>{xs.map(t => <span key={t} style={{ fontSize:11.5, color, background:color + "12", border:`1px solid ${color}40`, borderRadius:5, padding:"2px 8px" }}>{t}</span>)}</div>;
-  return <div style={{ marginTop:14, background:"#fff", border:`1px solid ${DESIGN.border}`, borderTop:`4px solid ${v.color}`, borderRadius:12, padding:"16px 18px" }}>
+  return <div style={{ marginTop:14, background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, padding:"16px 18px" }}>
     {r.pregunta && <div style={{ fontSize:12, color:DESIGN.muted, marginBottom:8 }}>«{r.pregunta}»</div>}
     <div style={{ display:"flex", gap:10, alignItems:"center", flexWrap:"wrap" }}>
-      <span style={{ fontSize:14, fontWeight:800, color:v.color, background:v.bg, border:`1px solid ${v.color}55`, borderRadius:8, padding:"5px 12px" }}>{v.label}</span>
+      <span style={{ display:"inline-flex", alignItems:"center", gap:7, fontSize:13.5, fontWeight:600, color:"#111827", border:"1px solid #e5e7eb", borderRadius:7, padding:"5px 12px" }}><span style={{ width:8, height:8, borderRadius:"50%", background:v.color }}/>{v.label}</span>
       {x.reformulacion && <span style={{ fontSize:13.5, color:DESIGN.inkSoft }}>{x.reformulacion}</span>}
     </div>
     {x.resumen && <p style={{ fontSize:14.5, color:DESIGN.ink, lineHeight:1.6, margin:"12px 0 0", fontWeight:500 }}>{x.resumen}</p>}
@@ -427,7 +421,7 @@ function Resultado({ r, onVerSolicitud }) {
       </table></Caja>}
     {(a.tablas?.length || a.pantallas?.length || a.procesos?.length || a.clientes?.length) ? <Caja titulo="Qué afecta">
       <table style={{ width:"100%", borderCollapse:"collapse" }}><tbody>
-        {[["Tablas", a.tablas, "#0e7490"], ["Pantallas", a.pantallas, "#2563eb"], ["Procesos", a.procesos, "#7c3aed"], ["Clientes / compañías", a.clientes, "#b45309"]].filter(([, xs]) => xs?.length).map(([k, xs, c]) =>
+        {[["Tablas", a.tablas, "#475569"], ["Pantallas", a.pantallas, "#475569"], ["Procesos", a.procesos, "#475569"], ["Clientes / compañías", a.clientes, "#475569"]].filter(([, xs]) => xs?.length).map(([k, xs, c]) =>
           <tr key={k}><td style={{ ...td, width:150, color:DESIGN.muted, fontWeight:600 }}>{k}</td><td style={td}>{chips(xs, c)}</td></tr>)}
       </tbody></table></Caja> : null}
     {x.consultas_previas?.length > 0 && <Caja titulo="Se apoyó en consultas anteriores (no repitió ese análisis)">
@@ -436,14 +430,14 @@ function Resultado({ r, onVerSolicitud }) {
     {x.solicitudes_relacionadas?.length > 0 && <Caja titulo="Solicitudes de cambio relacionadas (precedentes)">
       <table style={{ width:"100%", borderCollapse:"collapse", border:`1px solid ${DESIGN.border}` }}>
         <thead><tr>{["Solicitud", "Relación"].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
-        <tbody>{x.solicitudes_relacionadas.map(s => <tr key={s.id}><td style={{ ...td, whiteSpace:"nowrap" }}><button onClick={() => onVerSolicitud(s.id)} style={{ background:"none", border:"none", padding:0, color:"#2563eb", fontWeight:700, cursor:"pointer", fontFamily:DESIGN.font, fontSize:12.5, textAlign:"left" }}>{s.titulo} ›</button></td><td style={td}>{s.relacion}</td></tr>)}</tbody>
+        <tbody>{x.solicitudes_relacionadas.map(s => <tr key={s.id}><td style={{ ...td, whiteSpace:"nowrap" }}><button onClick={() => onVerSolicitud(s.id)} style={{ background:"none", border:"none", padding:0, color:"#334155", fontWeight:700, cursor:"pointer", fontFamily:DESIGN.font, fontSize:12.5, textAlign:"left" }}>{s.titulo} ›</button></td><td style={td}>{s.relacion}</td></tr>)}</tbody>
       </table></Caja>}
     {x.analisis && <Caja titulo="Análisis"><div style={{ background:DESIGN.sunken, borderRadius:9, padding:"8px 14px" }}><Markdown texto={x.analisis}/></div></Caja>}
     {x.preguntas_abiertas?.length > 0 && <Caja titulo="Preguntas abiertas"><ul style={{ margin:0, paddingLeft:18, display:"grid", gap:3 }}>{x.preguntas_abiertas.map((p, k) => <li key={k} style={{ fontSize:13, color:DESIGN.inkSoft }}>{p}</li>)}</ul></Caja>}
     {x.fuentes?.length > 0 && <Caja titulo={`Fuentes · ${x.fuentes.length}`}>{chips(x.fuentes.map(f => f.titulo || f.id), "#475569")}</Caja>}
     <div style={{ marginTop:14, paddingTop:10, borderTop:`1px solid ${DESIGN.border}`, fontSize:11.5, color:DESIGN.muted, display:"flex", gap:10, flexWrap:"wrap", alignItems:"center" }}>
       <span>{r.modelo} · {r.tokens?.entrada ? `${Math.round(r.tokens.entrada / 1000)}k tokens de entrada, ${((r.tokens.salida || 0) / 1000).toFixed(1)}k de salida` : ""}{r.duracion_ms ? ` · ${Math.round(r.duracion_ms / 1000)} s` : ""}</span>
-      {r.herramientas?.length > 0 && <button onClick={() => setVerHerr(v => !v)} style={{ background:"none", border:"none", padding:0, color:"#2563eb", cursor:"pointer", fontFamily:DESIGN.font, fontSize:11.5 }}>{verHerr ? "▾" : "▸"} {r.herramientas.length} consultas del agente</button>}
+      {r.herramientas?.length > 0 && <button onClick={() => setVerHerr(v => !v)} style={{ background:"none", border:"none", padding:0, color:"#334155", cursor:"pointer", fontFamily:DESIGN.font, fontSize:11.5 }}>{verHerr ? "▾" : "▸"} {r.herramientas.length} consultas del agente</button>}
     </div>
     {verHerr && <ol style={{ margin:"6px 0 0", paddingLeft:20, fontSize:11.5, color:DESIGN.inkSoft }}>{r.herramientas.map((h, k) => <li key={k}><code>{h.herramienta}</code> {JSON.stringify(h.args)}</li>)}</ol>}
   </div>;
@@ -479,7 +473,7 @@ function DocumentacionEprac({ verSol, setVerSol }) {
 // ── Interfaces y Excel: los Excel cargados, hoja por hoja. Las especificaciones de
 // interfaces (interfaces_spec) se muestran con su estructura real en PROD y QA y
 // con los riesgos que anticipan; las hojas de datos, con su perfil de columnas.
-const SEV_ENVIO = { alta:{ label:"Falla el envío", color:"#b91c1c", bg:"#fef2f2" }, media:{ label:"Riesgo", color:"#b45309", bg:"#fffbeb" }, baja:{ label:"Aviso", color:"#475569", bg:"#f1f5f9" } };
+const SEV_ENVIO = { alta:{ label:"Falla el envío", color:"#b91c1c", bg:"#f9fafb" }, media:{ label:"Riesgo", color:"#b45309", bg:"#f9fafb" }, baja:{ label:"Aviso", color:"#475569", bg:"#f9fafb" } };
 function InterfacesExcel() {
   const [libros, setLibros] = useState(null);
   const [specs, setSpecs] = useState([]);
@@ -522,8 +516,8 @@ function InterfacesExcel() {
       return <div key={l.id} style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, padding:"12px 14px", marginBottom:12 }}>
         <div style={{ display:"flex", gap:8, alignItems:"baseline", flexWrap:"wrap" }}>
           <span style={{ fontSize:15.5, fontWeight:700, color:DESIGN.ink }}>📊 {l.titulo}</span>
-          {m.cliente && chip(m.cliente, "#7c3aed")}
-          {chip(m.clase === "interfaces" ? "Guía de interfaces" : "Datos", m.clase === "interfaces" ? "#2563eb" : "#475569")}
+          {m.cliente && chip(m.cliente, "#111827")}
+          {chip(m.clase === "interfaces" ? "Guía de interfaces" : "Datos", m.clase === "interfaces" ? "#334155" : "#475569")}
           <span style={{ fontSize:12, color:DESIGN.muted }}>{(m.hojas || []).length} hojas · {m.fuente}{m.fecha ? ` · ${new Date(m.fecha).toLocaleDateString("es-CR")}` : ""}</span>
           {m.carga_path && <button onClick={() => descargar(m)} style={{ ...btn, background:DESIGN.sunken2, color:DESIGN.inkSoft, padding:"3px 9px", marginLeft:"auto" }}>Descargar</button>}
         </div>
@@ -607,7 +601,7 @@ function Desarrollos({ onVerSolicitud }) {
     return <div key={d.id} style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, padding:"12px 14px" }}>
       <div style={{ display:"flex", gap:8, alignItems:"baseline", flexWrap:"wrap" }}>
         <span style={{ fontSize:15, fontWeight:700, color:DESIGN.ink }}>{d.titulo}</span>
-        {m.ficha?.ID && chip(m.ficha.ID, "#7c3aed")}{m.ficha?.Estado && chip(m.ficha.Estado, "#15803d")}
+        {m.ficha?.ID && chip(m.ficha.ID, "#111827")}{m.ficha?.Estado && chip(m.ficha.Estado, "#15803d")}
         <span style={{ fontSize:12, color:DESIGN.muted }}>{m.fuente || "Carpeta ePRAC"}{m.fecha ? ` · ${new Date(m.fecha).toLocaleDateString("es-CR")}` : ""}</span>
       </div>
       {m.ficha && <div style={{ display:"flex", gap:14, flexWrap:"wrap", marginTop:6, fontSize:12.5, color:DESIGN.inkSoft }}>
@@ -617,7 +611,7 @@ function Desarrollos({ onVerSolicitud }) {
         <span style={{ fontSize:11.5, fontWeight:700, color:DESIGN.muted, textTransform:"uppercase", letterSpacing:"0.05em" }}>Menciona</span>{menciona.slice(0, 8).map(x => <Fragment key={x}>{chip(x)}</Fragment>)}</div>}
       {m.solicitudes?.length > 0 && <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginTop:8, alignItems:"baseline" }}>
         <span style={{ fontSize:11.5, fontWeight:700, color:DESIGN.muted, textTransform:"uppercase", letterSpacing:"0.05em" }}>Solicitudes relacionadas</span>
-        {m.solicitudes.map(s => <button key={s.id} onClick={() => onVerSolicitud(s.id)} style={{ fontSize:12.5, fontWeight:700, color:"#2563eb", background:"none", border:"none", padding:0, cursor:"pointer", fontFamily:DESIGN.font }}>{s.titulo} ›</button>)}</div>}
+        {m.solicitudes.map(s => <button key={s.id} onClick={() => onVerSolicitud(s.id)} style={{ fontSize:12.5, fontWeight:700, color:"#334155", background:"none", border:"none", padding:0, cursor:"pointer", fontFamily:DESIGN.font }}>{s.titulo} ›</button>)}</div>}
       <div style={{ display:"flex", gap:6, marginTop:10 }}>
         <button onClick={() => verTexto(d)} style={{ ...btn, background:DESIGN.sunken2, color:DESIGN.inkSoft, padding:"5px 10px" }}>{abierto[d.id] != null ? "Ocultar texto" : "Ver texto completo"}</button>
         {m.carga_path && <button onClick={() => descargar(d)} style={{ ...btn, background:DESIGN.sunken2, color:DESIGN.inkSoft, padding:"5px 10px" }}>Descargar</button>}
@@ -730,10 +724,10 @@ function DetalleSolicitud({ f, onGuardar, editable }) {
 }
 
 // ── Conocimiento abstracto: correos, chats, imágenes, PDFs y notas ─────────
-const CATEGORIA = { incidencia:["Incidencia","#b91c1c"], decision:["Decisión","#7c3aed"], acuerdo:["Acuerdo","#0f766e"], requerimiento:["Requerimiento","#2563eb"],
+const CATEGORIA = { incidencia:["Incidencia","#b91c1c"], decision:["Decisión","#111827"], acuerdo:["Acuerdo","#374151"], requerimiento:["Requerimiento","#334155"],
   solicitud_de_cambio:["Solicitud de cambio","#c2410c"], evidencia:["Evidencia","#0891b2"], procedimiento:["Procedimiento","#15803d"], contexto:["Contexto","#475569"] };
 const FUENTES = { nota:"Nota", correo:"Correo", chat:"Chat / mensajes", imagen:"Imagen / captura", documento:"Documento" };
-const ESTADO_ABS = { pendiente:["Pendiente","#64748b"], procesando:["Procesando…","#2563eb"], listo:["Listo","#15803d"], error:["Error","#b91c1c"] };
+const ESTADO_ABS = { pendiente:["Pendiente","#64748b"], procesando:["Procesando…","#334155"], listo:["Listo","#15803d"], error:["Error","#b91c1c"] };
 const seguro = n => n.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.-]+/g, "_").slice(-80);
 
 // Texto de un .docx en el navegador (el .docx es un zip; word/document.xml trae el texto)
@@ -817,7 +811,7 @@ function Abstracto() {
   const campo = { fontSize:13, fontFamily:DESIGN.font, padding:"7px 10px", border:`1px solid ${DESIGN.borderStrong}`, borderRadius:8, boxSizing:"border-box" };
   return <div>
     {puedeCargar && <div onDragOver={e => { e.preventDefault(); setArrastre(true); }} onDragLeave={() => setArrastre(false)} onDrop={e => { e.preventDefault(); setArrastre(false); agregar(e.dataTransfer.files); }}
-      style={{ background: arrastre ? "#faf5ff" : "#fff", border:`1.5px ${arrastre ? "dashed #7c3aed" : `solid ${DESIGN.border}`}`, borderRadius:12, padding:"14px 16px", marginBottom:14 }}>
+      style={{ background: arrastre ? "#f8fafc" : "#fff", border:`1.5px ${arrastre ? "dashed #111827" : `solid ${DESIGN.border}`}`, borderRadius:12, padding:"14px 16px", marginBottom:14 }}>
       <div style={{ fontSize:13, color:DESIGN.inkSoft, marginBottom:8, lineHeight:1.5 }}>Pega aquí correos, conversaciones de WhatsApp, notas de reuniones o arrastra capturas, fotos, PDFs y documentos Word. El modelo los <b>clasifica</b>, los <b>resume</b> (hechos, decisiones, pendientes), los <b>interpreta</b> para el WMS y el BPA y los <b>enlaza</b> con tablas, pantallas, procesos y solicitudes reales; luego el asesor los usa como evidencia. Se ocultan correos y teléfonos.</div>
       <div style={{ display:"flex", gap:8, marginBottom:8, flexWrap:"wrap" }}>
         <input value={titulo} onChange={e => setTitulo(e.target.value)} placeholder="Título (opcional)" style={{ ...campo, flex:"1 1 260px" }}/>
@@ -830,9 +824,9 @@ function Abstracto() {
           <input type="file" multiple accept="image/*,.pdf,.docx,.txt,.eml,.md,.csv" onChange={e => { agregar(e.target.files); e.target.value = ""; }} style={{ display:"none" }}/></label>
         {archivos.map((f, i) => <span key={i} style={{ fontSize:12, color:DESIGN.inkSoft, background:"#f1f5f9", border:`1px solid ${DESIGN.border}`, borderRadius:999, padding:"3px 10px" }}>
           {f.type.startsWith("image/") ? "🖼" : "📄"} {f.name} <button onClick={() => setArchivos(a => a.filter((_, k) => k !== i))} style={{ background:"none", border:"none", cursor:"pointer", color:DESIGN.muted }}>✕</button></span>)}
-        <button onClick={procesar} disabled={enviando || (!texto.trim() && !archivos.length)} style={{ ...btn, marginLeft:"auto", color:"#fff", background: enviando || (!texto.trim() && !archivos.length) ? "#c4b5fd" : "#7c3aed" }}>{enviando ? "Procesando…" : "Cargar y procesar"}</button>
+        <button onClick={procesar} disabled={enviando || (!texto.trim() && !archivos.length)} style={{ ...btn, marginLeft:"auto", color:"#fff", background: enviando || (!texto.trim() && !archivos.length) ? "#cbd5e1" : "#111827" }}>{enviando ? "Procesando…" : "Cargar y procesar"}</button>
       </div>
-      {aviso && <div style={{ fontSize:12.5, color: aviso.startsWith("⚠") ? "#991b1b" : "#1e40af", marginTop:8 }}>{aviso}</div>}
+      {aviso && <div style={{ fontSize:12.5, color: aviso.startsWith("⚠") ? "#991b1b" : "#1f2937", marginTop:8 }}>{aviso}</div>}
     </div>}
 
     {filas === null ? <div style={{ color:DESIGN.muted, fontSize:13 }}>Cargando…</div> :
@@ -881,7 +875,7 @@ function DetalleAbstracto({ f, onReprocesar, onEliminar, onReprocesarOk }) {
       <table style={{ width:"100%", borderCollapse:"collapse", background:"#fff", border:`1px solid ${DESIGN.border}` }}><tbody>
         {filas.map(([k, v]) => <tr key={k}><td style={{ ...td, width:200, color:DESIGN.muted, fontWeight:600, background:DESIGN.sunken }}>{k}</td><td style={{ ...td, lineHeight:1.55 }}>{v}</td></tr>)}
       </tbody></table>}
-      {(r.texto_extraido || f.contenido) && <button onClick={() => setVerOriginal(v => !v)} style={{ background:"none", border:"none", padding:0, marginTop:8, color:"#2563eb", cursor:"pointer", fontFamily:DESIGN.font, fontSize:12 }}>{verOriginal ? "▾" : "▸"} {r.texto_extraido ? "Texto extraído" : "Contenido original"}</button>}
+      {(r.texto_extraido || f.contenido) && <button onClick={() => setVerOriginal(v => !v)} style={{ background:"none", border:"none", padding:0, marginTop:8, color:"#334155", cursor:"pointer", fontFamily:DESIGN.font, fontSize:12 }}>{verOriginal ? "▾" : "▸"} {r.texto_extraido ? "Texto extraído" : "Contenido original"}</button>}
       {verOriginal && <pre style={{ whiteSpace:"pre-wrap", fontSize:12, fontFamily:DESIGN.font, background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:8, padding:"8px 12px", maxHeight:300, overflowY:"auto" }}>{r.texto_extraido || f.contenido}</pre>}
       <div style={{ display:"flex", gap:8, marginTop:10 }}>
         {onReprocesarOk && <button onClick={onReprocesar} style={{ ...btn, color:DESIGN.ink, background:DESIGN.sunken2 }}>↻ Reprocesar</button>}
@@ -889,7 +883,7 @@ function DetalleAbstracto({ f, onReprocesar, onEliminar, onReprocesarOk }) {
       </div>
     </div>
     {url && (f.mime?.startsWith("image/") ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={f.archivo_nombre} style={{ width:"100%", borderRadius:8, border:`1px solid ${DESIGN.border}` }}/></a>
-      : <a href={url} target="_blank" rel="noreferrer" style={{ fontSize:13, color:"#2563eb" }}>📄 Abrir {f.archivo_nombre}</a>)}
+      : <a href={url} target="_blank" rel="noreferrer" style={{ fontSize:13, color:"#334155" }}>📄 Abrir {f.archivo_nombre}</a>)}
   </div>;
 }
 

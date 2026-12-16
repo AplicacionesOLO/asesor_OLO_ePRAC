@@ -10,7 +10,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { supabase } from "../../lib/supabaseClient.js";
 import { DESIGN } from "../../lib/constants.js";
 
-const FASE = { conectando:["Conectando…", "#64748b"], escuchando:["Te escucho", "#15803d"], hablando:["Hablando", "#7c3aed"],
+const FASE = { conectando:["Conectando…", "#64748b"], escuchando:["Te escucho", "#15803d"], hablando:["Hablando", "#111827"],
   consultando:["Consultando al asesor… (20 a 60 s)", "#b45309"], buscando:["Buscando en el asesor y el BPA…", "#0369a1"], error:["Error", "#b91c1c"] };
 const VACIO = { audio_entrada:0, audio_entrada_cache:0, texto_entrada:0, texto_entrada_cache:0, audio_salida:0, texto_salida:0, transcripcion_entrada:0, transcripcion_salida:0 };
 const usd = n => `US$ ${n < 1 ? n.toFixed(3) : n.toFixed(2)}`;
@@ -200,7 +200,7 @@ export function AsesorVoz({ onConsultar, obtenerAdjuntos = () => [], avisos = []
 
   const [fl, fc] = FASE[error ? "error" : fase] || FASE.conectando;
   const btn = { fontSize:12.5, fontWeight:700, border:"none", borderRadius:7, padding:"6px 12px", cursor:"pointer", fontFamily:DESIGN.font };
-  return <div style={{ borderBottom:`1px solid ${DESIGN.border}`, background:"#faf5ff", padding:"10px 14px" }}>
+  return <div style={{ borderBottom:`1px solid ${DESIGN.border}`, background:"#f8fafc", padding:"10px 14px" }}>
     <style>{`@keyframes vozPulso { 0% { box-shadow:0 0 0 0 ${fc}66 } 70% { box-shadow:0 0 0 10px ${fc}00 } 100% { box-shadow:0 0 0 0 ${fc}00 } }`}</style>
     <div style={{ display:"flex", gap:10, alignItems:"center", flexWrap:"wrap" }}>
       <span style={{ width:12, height:12, borderRadius:"50%", background:fc, animation: error ? "none" : "vozPulso 1.6s infinite", flexShrink:0 }}/>
@@ -213,7 +213,7 @@ export function AsesorVoz({ onConsultar, obtenerAdjuntos = () => [], avisos = []
     </div>
     {error && <div style={{ fontSize:13, color:"#991b1b", marginTop:6 }}>{error}</div>}
     {lineas.length > 0 && <div style={{ display:"grid", gap:3, marginTop:8, maxHeight:140, overflowY:"auto" }}>
-      {lineas.slice(-6).map((l, i) => <div key={i} style={{ fontSize:13, lineHeight:1.45, color:l.rol === "tu" ? DESIGN.ink : "#5b21b6" }}>
+      {lineas.slice(-6).map((l, i) => <div key={i} style={{ fontSize:13, lineHeight:1.45, color:l.rol === "tu" ? DESIGN.ink : "#1f2937" }}>
         <b>{l.rol === "tu" ? "Tú" : "Asesor"}:</b> {l.texto}</div>)}
     </div>}
     {!error && !lineas.length && <div style={{ fontSize:12.5, color:DESIGN.muted, marginTop:6 }}>Habla con normalidad; puedes interrumpirlo. Las consultas de análisis aparecen abajo con su análisis completo.</div>}

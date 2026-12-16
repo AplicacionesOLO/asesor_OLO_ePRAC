@@ -93,7 +93,7 @@ export function MatrizPermisos() {
         {!editable && <b> Solo lectura: no tienes el permiso «Crear roles y editar la matriz de permisos».</b>}
       </div>
       <input value={filtro} onChange={e => setFiltro(e.target.value)} placeholder="Filtrar permisos…" style={{ ...input, width:200 }}/>
-      {editable && <button onClick={() => setNuevo({ nombre:"", descripcion:"", color:"#2563eb", copiar:"" })} style={{ ...btn, background:DESIGN.ink, color:"#fff" }}>＋ Nuevo rol</button>}
+      {editable && <button onClick={() => setNuevo({ nombre:"", descripcion:"", color:"#334155", copiar:"" })} style={{ ...btn, background:DESIGN.ink, color:"#fff" }}>＋ Nuevo rol</button>}
     </div>
     {error && <Aviso tipo="error">{error}</Aviso>}
 
@@ -103,7 +103,7 @@ export function MatrizPermisos() {
       <Campo l="Color"><input type="color" value={nuevo.color} onChange={e => setNuevo({ ...nuevo, color:e.target.value })} style={{ width:44, height:34, border:"none", background:"none", padding:0 }}/></Campo>
       {!nuevo.editando && <Campo l="Copiar permisos de"><select value={nuevo.copiar} onChange={e => setNuevo({ ...nuevo, copiar:e.target.value })} style={input}>
         <option value="">(ninguno)</option>{roles.map(r => <option key={r.clave} value={r.clave}>{r.nombre}</option>)}</select></Campo>}
-      <button onClick={guardarRol} style={{ ...btn, background:"#7c3aed", color:"#fff" }}>{nuevo.editando ? "Guardar" : "Crear rol"}</button>
+      <button onClick={guardarRol} style={{ ...btn, background:"#111827", color:"#fff" }}>{nuevo.editando ? "Guardar" : "Crear rol"}</button>
       <button onClick={() => setNuevo(null)} style={{ ...btn, background:DESIGN.sunken2, color:DESIGN.inkSoft }}>Cancelar</button>
     </div>}
 
@@ -117,7 +117,7 @@ export function MatrizPermisos() {
               <div style={{ fontSize:12.5, fontWeight:800, color:DESIGN.ink }} title={r.descripcion || ""}>{r.nombre}</div>
               <div style={{ fontSize:10.5, color:DESIGN.muted, fontWeight:500 }}>{usuariosPorRol[r.clave] || 0} usuario{usuariosPorRol[r.clave] === 1 ? "" : "s"} · {r.clave === "admin" ? permisos.length : permisos.filter(p => celdas.has(clave(r.clave, p.clave))).length}/{permisos.length}</div>
               {editable && r.clave !== "admin" && <div style={{ display:"flex", gap:6, justifyContent:"center", marginTop:3 }}>
-                <button onClick={() => setNuevo({ ...r, editando:true })} title="Editar nombre, descripción y color" style={{ background:"none", border:"none", color:"#2563eb", cursor:"pointer", fontSize:11, padding:0 }}>Editar</button>
+                <button onClick={() => setNuevo({ ...r, editando:true })} title="Editar nombre, descripción y color" style={{ background:"none", border:"none", color:"#334155", cursor:"pointer", fontSize:11, padding:0 }}>Editar</button>
                 {!r.es_sistema && <button onClick={() => eliminarRol(r)} title="Eliminar el rol" style={{ background:"none", border:"none", color:"#b91c1c", cursor:"pointer", fontSize:11, padding:0 }}>Eliminar</button>}
               </div>}
               {r.clave === "admin" && <div style={{ fontSize:10.5, color:DESIGN.muted, marginTop:3 }}>🔒 todo, siempre</div>}
@@ -128,12 +128,12 @@ export function MatrizPermisos() {
           {modulos.map(m => { const ps = visibles.filter(p => p.modulo === m);
             return <Fragment key={m}>
               <tr>
-                <th scope="rowgroup" style={{ position:"sticky", left:0, zIndex:1, background:"#f5f3ff", textAlign:"left", padding:"7px 14px", fontSize:11.5, fontWeight:800, color:"#5b21b6", letterSpacing:"0.04em", textTransform:"uppercase", borderBottom:`1px solid ${DESIGN.border}`, borderRight:`1px solid ${DESIGN.border}` }}>{m}</th>
+                <th scope="rowgroup" style={{ position:"sticky", left:0, zIndex:1, background:"#f8fafc", textAlign:"left", padding:"7px 14px", fontSize:11.5, fontWeight:800, color:"#1f2937", letterSpacing:"0.04em", textTransform:"uppercase", borderBottom:`1px solid ${DESIGN.border}`, borderRight:`1px solid ${DESIGN.border}` }}>{m}</th>
                 {roles.map(r => { const todos = ps.every(p => tiene(r.clave, p.clave)), alguno = ps.some(p => tiene(r.clave, p.clave));
-                  return <td key={r.clave} style={{ background:"#f5f3ff", textAlign:"center", borderBottom:`1px solid ${DESIGN.border}` }}>
+                  return <td key={r.clave} style={{ background:"#f8fafc", textAlign:"center", borderBottom:`1px solid ${DESIGN.border}` }}>
                     {editable && r.clave !== "admin"
                       ? <button onClick={() => cambiar(r.clave, ps.map(p => p.clave), !todos)} title={todos ? `Quitar todo «${m}» a ${r.nombre}` : `Dar todo «${m}» a ${r.nombre}`}
-                          style={{ background:"none", border:"none", cursor:"pointer", fontSize:11, color: todos ? "#5b21b6" : alguno ? "#7c3aed" : DESIGN.mutedSoft, fontWeight:700, fontFamily:DESIGN.font }}>{todos ? "todo ✓" : alguno ? "parcial" : "nada"}</button>
+                          style={{ background:"none", border:"none", cursor:"pointer", fontSize:11, color: todos ? "#1f2937" : alguno ? "#111827" : DESIGN.mutedSoft, fontWeight:700, fontFamily:DESIGN.font }}>{todos ? "todo ✓" : alguno ? "parcial" : "nada"}</button>
                       : <span style={{ fontSize:11, color:DESIGN.mutedSoft }}>{todos ? "todo" : alguno ? "parcial" : "—"}</span>}
                   </td>; })}
               </tr>

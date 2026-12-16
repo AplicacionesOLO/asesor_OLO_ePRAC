@@ -57,12 +57,12 @@ export function CostosIA() {
         <div style={{ fontSize:12, color:DESIGN.inkSoft }}>Gasto de IA de este mes</div>
         <div style={{ fontSize:26, fontWeight:800, color:DESIGN.ink, fontVariantNumeric:"tabular-nums" }}>{usd(mes.gastado_mes)} <span style={{ fontSize:13, fontWeight:500, color:DESIGN.muted }}>de {usd(mes.tope_mes, 0)}</span></div>
         <div role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} style={{ height:8, background:DESIGN.sunken2, borderRadius:999, marginTop:6, overflow:"hidden" }}>
-          <div style={{ width:`${pct}%`, height:"100%", background: pct >= 100 ? "#b91c1c" : pct >= 80 ? "#b45309" : "#7c3aed", borderRadius:999 }}/></div>
+          <div style={{ width:`${pct}%`, height:"100%", background: pct >= 100 ? "#b91c1c" : pct >= 80 ? "#b45309" : "#111827", borderRadius:999 }}/></div>
         <div style={{ fontSize:11.5, color: pct >= 80 ? "#b45309" : DESIGN.muted, marginTop:4 }}>{pct >= 100 ? "⛔ Tope alcanzado: el asesor no responde hasta subirlo o hasta el próximo mes." : pct >= 80 ? `⚠ ${Math.round(pct)} % del tope` : `${Math.round(pct)} % del tope`} · tu gasto: {usd(mes.gastado_usuario)}{Number(mes.tope_usuario) > 0 ? ` de ${usd(mes.tope_usuario, 0)}` : ""}</div>
       </div>
-      <Kpi valor={usd(t.costo)} etiqueta={`Gasto · ${PERIODOS[periodo].toLowerCase()}`} color="#7c3aed"/>
+      <Kpi valor={usd(t.costo)} etiqueta={`Gasto · ${PERIODOS[periodo].toLowerCase()}`} color="#111827"/>
       <Kpi valor={t.llamadas} etiqueta="Llamadas a la IA" color="#257de0" nota={t.llamadas ? `${usd(t.costo / t.llamadas, 3)} en promedio` : null}/>
-      <Kpi valor={tokens(t.entrada)} etiqueta="Tokens de entrada" color="#0f766e" nota={t.entrada ? `${Math.round(100 * t.cache / t.entrada)} % en caché` : null}/>
+      <Kpi valor={tokens(t.entrada)} etiqueta="Tokens de entrada" color="#374151" nota={t.entrada ? `${Math.round(100 * t.cache / t.entrada)} % en caché` : null}/>
       <Kpi valor={tokens(t.salida)} etiqueta="Tokens de salida" color="#475569"/>
     </div>
 
@@ -86,7 +86,7 @@ export function CostosIA() {
           <td style={{ ...td, fontVariantNumeric:"tabular-nums" }}>{tokens(u.tokens_entrada)} / {tokens(u.tokens_cache)} / {tokens(u.tokens_salida)}</td>
           <td style={td}>{u.duracion_ms ? `${Math.round(u.duracion_ms / 1000)} s` : "—"}</td>
           <td style={{ ...td, fontWeight:700, fontVariantNumeric:"tabular-nums" }}>{usd(u.costo_usd, 4)}</td>
-          <td style={{ ...td, color: u.estado === "error" ? "#b91c1c" : u.estado === "en_curso" ? "#2563eb" : DESIGN.inkSoft }}>{u.estado === "en_curso" ? "● en curso" : u.estado}</td></tr>)}</tbody>
+          <td style={{ ...td, color: u.estado === "error" ? "#b91c1c" : u.estado === "en_curso" ? "#334155" : DESIGN.inkSoft }}>{u.estado === "en_curso" ? "● en curso" : u.estado}</td></tr>)}</tbody>
       </table></div>}
     </Tarjeta>
     {puede("costos.configurar") ? <Configuracion onGuardado={cargar}/> : <Precios editable={false}/>}
@@ -148,7 +148,7 @@ function Configuracion({ onGuardado }) {
   };
   const campo = (l, v, set, extra = {}) => <label style={{ display:"grid", gap:4, fontSize:11.5, fontWeight:600, color:DESIGN.inkSoft }}>{l}<input value={v ?? ""} onChange={e => set(e.target.value)} style={{ ...input, width:150 }} {...extra}/></label>;
   return <>
-    <Tarjeta titulo="Topes y modelo" extra={<button onClick={guardar} style={{ ...btn, background:"#7c3aed", color:"#fff" }}>Guardar</button>}>
+    <Tarjeta titulo="Topes y modelo" extra={<button onClick={guardar} style={{ ...btn, background:"#111827", color:"#fff" }}>Guardar</button>}>
       <div style={{ display:"flex", gap:14, flexWrap:"wrap", alignItems:"flex-end" }}>
         {campo("Tope del mes (US$)", c.tope_mensual_usd, v => setC({ ...c, tope_mensual_usd:v }), { type:"number", min:0 })}
         {campo("Tope por usuario (US$, 0 = sin tope)", c.tope_usuario_mensual_usd, v => setC({ ...c, tope_usuario_mensual_usd:v }), { type:"number", min:0 })}

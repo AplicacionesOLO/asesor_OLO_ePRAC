@@ -13,7 +13,7 @@ import { DESIGN } from "../../lib/constants.js";
 import { siguiente } from "../../lib/frecuencia.js";
 
 const MAX_MB = 20;
-const ESTADO = { pendiente:["Pendiente", "#b45309"], procesando:["Procesando…", "#7c3aed"], procesado:["Procesado", "#15803d"], duplicado:["Duplicado", "#64748b"], error:["Error", "#b91c1c"] };
+const ESTADO = { pendiente:["Pendiente", "#b45309"], procesando:["Procesando…", "#111827"], procesado:["Procesado", "#15803d"], duplicado:["Duplicado", "#64748b"], error:["Error", "#b91c1c"] };
 const TIPO = { solicitud:"Solicitud de cambio", desarrollo:"Documentación de desarrollo", plantilla:"Plantilla o estándar", estandar:"Plantilla o estándar", contexto:"Documentación de desarrollo",
   interfaces:"Guía de interfaces (Excel)", planilla:"Hoja de cálculo" };
 const ACEPTA = /\.(docx|pdf|xlsx|xlsm)$/i;
@@ -81,7 +81,7 @@ export function EpracCargador({ onVerSolicitud, onVerDesarrollos, onVerExcel }) 
     <div onDragOver={e => { e.preventDefault(); setArrastre(true); }} onDragLeave={() => setArrastre(false)}
       onDrop={e => { e.preventDefault(); setArrastre(false); subir(e.dataTransfer.files); }}
       onClick={() => input.current?.click()}
-      style={{ border:`2px dashed ${arrastre ? "#7c3aed" : DESIGN.borderStrong}`, background:arrastre ? "#7c3aed0d" : "#fff", borderRadius:10, padding:"16px 18px", cursor:"pointer", display:"flex", gap:14, alignItems:"center" }}>
+      style={{ border:`2px dashed ${arrastre ? "#111827" : DESIGN.borderStrong}`, background:arrastre ? "#1118270d" : "#fff", borderRadius:10, padding:"16px 18px", cursor:"pointer", display:"flex", gap:14, alignItems:"center" }}>
       <div style={{ fontSize:28, lineHeight:1 }}>⇪</div>
       <div style={{ flex:1 }}>
         <div style={{ fontSize:14.5, fontWeight:700, color:DESIGN.ink }}>Cargar documentación de ePRAC</div>
@@ -94,7 +94,7 @@ export function EpracCargador({ onVerSolicitud, onVerDesarrollos, onVerExcel }) 
       {s.estado === "subiendo" ? "… subiendo" : s.estado === "listo" ? "✓ cargado" : "✗ no se cargó"} · {s.nombre}{s.error ? ` — ${s.error}` : ""}</div>)}</div>}
 
     {hayPendientes && proxima && <div style={{ marginTop:10, fontSize:13.5, lineHeight:1.5, borderRadius:8, padding:"8px 12px", 
-      ...(atrasada ? { color:"#991b1b", background:"#fef2f2", border:"1px solid #fecaca" } : { color:"#5b21b6", background:"#f5f3ff", border:"1px solid #ddd6fe" }) }}>
+      ...(atrasada ? { color:"#991b1b", background:"#fef2f2", border:"1px solid #fecaca" } : { color:"#1f2937", background:"#f8fafc", border:"1px solid #e2e8f0" }) }}>
       {cargas.some(c => c.estado === "procesando") ? <><b>Procesando ahora.</b> Tarda unos segundos; la lista se actualiza sola.</>
         : atrasada ? <><b>La revisión de las {hora(proxima)} no se hizo.</b> El despachador corre en el equipo {desp?.equipo || "del despachador"} y parece apagado, sin sesión o sin red. Los archivos se procesan en cuanto vuelva a revisar (última revisión: {fecha(desp.ultima_revision || desp.ultima_ejecucion)}).</>
         : <><b>Próxima revisión: {hora(proxima)} ({faltan(proxima - ahora)}).</b> Ahí se procesan todos los pendientes; tarda unos segundos. La lista se actualiza sola.</>}
@@ -114,12 +114,12 @@ export function EpracCargador({ onVerSolicitud, onVerDesarrollos, onVerExcel }) 
               {c.estado === "pendiente" ? (proxima && !atrasada ? <div>
                   <div>Se procesa a las {hora(proxima)} ({faltan(proxima - ahora)}).</div>
                   <div style={{ height:5, background:DESIGN.sunken2, borderRadius:3, marginTop:4, overflow:"hidden", maxWidth:220 }}>
-                    <div style={{ height:"100%", width:`${Math.min(100, Math.max(4, 100 - (proxima - ahora) / intervalo * 100))}%`, background:"#7c3aed" }}/></div>
+                    <div style={{ height:"100%", width:`${Math.min(100, Math.max(4, 100 - (proxima - ahora) / intervalo * 100))}%`, background:"#111827" }}/></div>
                 </div> : "Espera a que el despachador vuelva a revisar.")
                 : c.estado === "procesando" ? "Procesando ahora: tarda unos segundos." : c.mensaje || "—"}
-              {c.solicitud_id && <div><button onClick={() => onVerSolicitud(c.solicitud_id)} style={{ ...btn, padding:0, background:"none", color:"#2563eb" }}>Ver la solicitud ›</button></div>}
-              {c.estado === "procesado" && ["interfaces", "planilla"].includes(c.tipo) && onVerExcel && <div><button onClick={onVerExcel} style={{ ...btn, padding:0, background:"none", color:"#2563eb" }}>Ver en Interfaces y Excel ›</button></div>}
-              {c.estado === "procesado" && ["desarrollo", "plantilla", "estandar", "contexto"].includes(c.tipo) && onVerDesarrollos && <div><button onClick={onVerDesarrollos} style={{ ...btn, padding:0, background:"none", color:"#2563eb" }}>Ver en Documentación de desarrollos ›</button></div>}
+              {c.solicitud_id && <div><button onClick={() => onVerSolicitud(c.solicitud_id)} style={{ ...btn, padding:0, background:"none", color:"#334155" }}>Ver la solicitud ›</button></div>}
+              {c.estado === "procesado" && ["interfaces", "planilla"].includes(c.tipo) && onVerExcel && <div><button onClick={onVerExcel} style={{ ...btn, padding:0, background:"none", color:"#334155" }}>Ver en Interfaces y Excel ›</button></div>}
+              {c.estado === "procesado" && ["desarrollo", "plantilla", "estandar", "contexto"].includes(c.tipo) && onVerDesarrollos && <div><button onClick={onVerDesarrollos} style={{ ...btn, padding:0, background:"none", color:"#334155" }}>Ver en Documentación de desarrollos ›</button></div>}
             </td>
             <td style={{ padding:"6px 8px", borderBottom:`1px solid ${DESIGN.sunken2}`, whiteSpace:"nowrap" }}>
               <button onClick={() => descargar(c)} style={{ ...btn, background:DESIGN.sunken2, color:DESIGN.inkSoft, marginRight:4 }}>Descargar</button>

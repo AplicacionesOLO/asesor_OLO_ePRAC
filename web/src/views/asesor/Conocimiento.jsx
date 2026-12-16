@@ -65,8 +65,8 @@ export function Conocimiento() {
         <table style={{ width:"100%", borderCollapse:"collapse" }}>
           <thead><tr><th style={th}>Qué</th><th style={{ ...th, textAlign:"right" }}>Documentos</th><th style={th}>Actualizado</th></tr></thead>
           <tbody>{Object.entries(TIPOS_BPA).map(([k, l]) => { const t = res.bpa?.tipos?.[k];
-            return <tr key={k} onClick={() => bpaOk && setTipo(k)} style={{ cursor: bpaOk ? "pointer" : "default", background: tipo === k ? "#f5f3ff" : "transparent" }}>
-              <td style={{ ...td, color: bpaOk ? "#5b21b6" : DESIGN.ink }}>{l}</td><td style={{ ...td, textAlign:"right", fontWeight:700 }}>{t?.n ?? "—"}</td><td style={{ ...td, fontSize:11.5, color:DESIGN.muted }}>{fecha(t?.actualizado)}</td></tr>; })}</tbody>
+            return <tr key={k} onClick={() => bpaOk && setTipo(k)} style={{ cursor: bpaOk ? "pointer" : "default", background: tipo === k ? "#f8fafc" : "transparent" }}>
+              <td style={{ ...td, color: bpaOk ? "#1f2937" : DESIGN.ink }}>{l}</td><td style={{ ...td, textAlign:"right", fontWeight:700 }}>{t?.n ?? "—"}</td><td style={{ ...td, fontSize:11.5, color:DESIGN.muted }}>{fecha(t?.actualizado)}</td></tr>; })}</tbody>
         </table>
         <div style={{ fontSize:11.5, color:DESIGN.muted, marginTop:8 }}>Se mantiene en el BPA OLO (sus jobs de extracción). Haz clic en un tipo para ver sus documentos.</div>
       </Tarjeta>
@@ -109,7 +109,7 @@ function ListaTipo({ tipo, onAbrir, onCerrar }) {
     <button onClick={onCerrar} style={{ ...btn, background:DESIGN.sunken2, color:DESIGN.inkSoft }}>Cerrar</button></>}>
     {!r ? <Vacio>Cargando…</Vacio> : r.error ? <Aviso tipo="error">{r.error}</Aviso> : <>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(280px, 1fr))", gap:4 }}>
-        {r.documentos.map(d => <button key={d.id} onClick={() => onAbrir(d.id)} style={{ textAlign:"left", background:"none", border:"none", borderBottom:`1px solid ${DESIGN.sunken2}`, padding:"5px 4px", fontSize:12.5, color:"#5b21b6", cursor:"pointer", fontFamily:DESIGN.font }}>{d.titulo}</button>)}
+        {r.documentos.map(d => <button key={d.id} onClick={() => onAbrir(d.id)} style={{ textAlign:"left", background:"none", border:"none", borderBottom:`1px solid ${DESIGN.sunken2}`, padding:"5px 4px", fontSize:12.5, color:"#1f2937", cursor:"pointer", fontFamily:DESIGN.font }}>{d.titulo}</button>)}
       </div>
       <div style={{ display:"flex", gap:8, alignItems:"center", marginTop:10, fontSize:12, color:DESIGN.muted }}>
         {desde + 1}–{Math.min(desde + 100, r.total)} de {r.total}

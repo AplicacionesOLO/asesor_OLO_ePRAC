@@ -1,6 +1,6 @@
 // Tokens de diseño (los mismos del BPA OLO, para que las dos apps se sientan una sola familia)
 export const DESIGN = {
-  font: "Arial, Helvetica, 'Segoe UI', sans-serif",
+  font: "'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif",
   ink: "#0f172a",
   inkSoft: "#475569",
   muted: "#64748b",
@@ -10,8 +10,8 @@ export const DESIGN = {
   sunken: "#f8fafc",
   sunken2: "#f1f5f9",
   surface: "#ffffff",
-  navy: "#16233a",
-  accent: "#7c3aed",
+  navy: "#111827",
+  accent: "#111827",
   radius: 8,
   radiusPill: 999,
   shadowCard: "0 1px 3px rgba(0,0,0,.08)",

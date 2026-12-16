@@ -13,7 +13,7 @@ export function PendingScreen() {
           : <>Entraste como <b>{user?.email}</b>. Un administrador debe aprobar tu acceso y asignarte un rol. Cuando lo haga, vuelve a revisar.</>}
       </p>
       <div style={{ display:"flex", gap:8, justifyContent:"center", marginTop:18 }}>
-        {!deshabilitada && <button onClick={recargarPermisos} style={{ fontSize:13, fontWeight:700, color:"#fff", background:"#7c3aed", border:"none", borderRadius:8, padding:"8px 14px", cursor:"pointer" }}>Volver a revisar</button>}
+        {!deshabilitada && <button onClick={recargarPermisos} style={{ fontSize:13, fontWeight:700, color:"#fff", background:"#111827", border:"none", borderRadius:8, padding:"8px 14px", cursor:"pointer" }}>Volver a revisar</button>}
         <button onClick={salir} style={{ fontSize:13, fontWeight:600, color:"#475569", background:"#f1f5f9", border:"none", borderRadius:8, padding:"8px 14px", cursor:"pointer" }}>Salir</button>
       </div>
     </div>

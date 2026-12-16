@@ -57,7 +57,7 @@ export function Usuarios() {
     <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
       <Kpi valor={usuarios.filter(u => u.estado === "activo").length} etiqueta="Usuarios activos" color="#15803d"/>
       <Kpi valor={pendientes.length} etiqueta="Pendientes de aprobación" color="#b45309"/>
-      <Kpi valor={invit.filter(i => !i.usada_at).length} etiqueta="Invitaciones sin usar" color="#7c3aed"/>
+      <Kpi valor={invit.filter(i => !i.usada_at).length} etiqueta="Invitaciones sin usar" color="#111827"/>
     </div>
     {error && <Aviso tipo="error">{error}</Aviso>}
 
@@ -87,7 +87,7 @@ export function Usuarios() {
         <input value={nueva.email} onChange={e => setNueva({ ...nueva, email:e.target.value })} placeholder="correo@ologistics.com" style={{ ...input, width:240 }}/>
         <select value={nueva.rol} onChange={e => setNueva({ ...nueva, rol:e.target.value })} style={input}><option value="">Rol…</option>{roles.map(r => <option key={r.clave} value={r.clave}>{r.nombre}</option>)}</select>
         <input value={nueva.nota} onChange={e => setNueva({ ...nueva, nota:e.target.value })} placeholder="Nota (opcional)" style={{ ...input, width:220 }}/>
-        <button onClick={invitar} style={{ ...btn, background:"#7c3aed", color:"#fff" }}>Invitar</button>
+        <button onClick={invitar} style={{ ...btn, background:"#111827", color:"#fff" }}>Invitar</button>
       </div>
       {!invit.length ? <Vacio>No hay invitaciones.</Vacio> : <table style={{ width:"100%", borderCollapse:"collapse" }}>
         <thead><tr>{["Correo", "Rol", "Nota", "Estado", ""].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
