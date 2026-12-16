@@ -6,8 +6,17 @@ import logo from "../assets/olo-logo.png";
 const campo = { width:"100%", fontSize:13.5, padding:"10px 12px", border:"1px solid #e0e6ed", borderRadius:8, outline:"none", fontFamily:"inherit", color:"#1D1D1B", background:"#fff", boxSizing:"border-box" };
 const etiqueta = { fontSize:11.5, fontWeight:600, color:"#475569", display:"block", margin:"14px 0 5px" };
 
+function IconoGoogle() {
+  return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.9 32.9 29.4 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/>
+    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 16.3 4 9.6 8.3 6.3 14.7z"/>
+    <path fill="#4CAF50" d="M24 44c5.4 0 10.3-2.1 14-5.4l-6.5-5.5C29.4 34.9 26.9 36 24 36c-5.3 0-9.9-3.1-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.9 2.5-2.5 4.6-4.7 6.1l6.5 5.5C40.5 36.9 44 31.4 44 24c0-1.3-.1-2.7-.4-3.5z"/>
+  </svg>;
+}
+
 export function LoginScreen() {
-  const { entrar, registrarse, recuperar, error, setError } = useAuth();
+  const { entrar, entrarConGoogle, registrarse, recuperar, error, setError } = useAuth();
   const [modo, setModo] = useState("entrar");             // entrar | registro
   const [email, setEmail] = useState("");
   const [nombre, setNombre] = useState("");
@@ -47,6 +56,12 @@ export function LoginScreen() {
         <p style={{ margin:"4px 0 0", fontSize:12.5, color:"#64748b" }}>Cambios y pruebas del WMS eFlow · Documentación oficial ePRAC</p>
       </div>
       <form onSubmit={enviar} style={{ background:"#fff", border:"1px solid #e0e6ed", borderRadius:14, padding:"8px 26px 24px", boxShadow:"0 1px 3px rgba(0,0,0,0.04)" }}>
+        <button type="button" disabled={ocupado} onClick={async () => { setOcupado(true); await entrarConGoogle(); setOcupado(false); }}
+          style={{ width:"100%", marginTop:18, display:"flex", alignItems:"center", justifyContent:"center", gap:10, fontSize:14, fontWeight:600, color:"#1D1D1B", background:"#fff", border:"1px solid #d0d7e0", borderRadius:9, padding:"10px", cursor: ocupado ? "default" : "pointer", fontFamily:"inherit" }}>
+          <IconoGoogle/> Continuar con Google</button>
+        <div style={{ display:"flex", alignItems:"center", gap:10, margin:"16px 0 2px", fontSize:11.5, color:"#94a3b8" }}>
+          <span style={{ flex:1, height:1, background:"#e0e6ed" }}/>o con correo<span style={{ flex:1, height:1, background:"#e0e6ed" }}/>
+        </div>
         {modo === "registro" && <><label style={etiqueta} htmlFor="nombre">Nombre</label>
           <input id="nombre" value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre y apellido" style={campo} autoComplete="name"/></>}
         <label style={etiqueta} htmlFor="email">Correo electrónico</label>

@@ -90,11 +90,15 @@ if (paso("secretos")) {
 if (paso("auth")) {
   const site = arg("site") || env.SITE_URL || "http://localhost:5173";
   await gestion("PATCH", `/v1/projects/${ref}/config/auth`, {
-    site_url: site, uri_allow_list: [site, "http://localhost:5173"].join(","),
-    external_email_enabled: true, mailer_autoconfirm: true, password_min_length: 8, disable_signup: false,
+    site_url: site, uri_allow_list: [site, "http://localhost:5173", "http://localhost:5174"].join(","),
+    external_email_enabled: true, mailer_autoconfirm: true, password_min_length: 6, disable_signup: false,
+    // Google: las mismas credenciales OAuth del BPA (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET en el .env)
+    ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+      ? { external_google_enabled: true, external_google_client_id: env.GOOGLE_CLIENT_ID, external_google_secret: env.GOOGLE_CLIENT_SECRET }
+      : {}),
   });
   escribirEnv({ SITE_URL: site });
-  console.log(`Auth configurado: correo + contraseña, sin confirmación por correo, site_url ${site}`);
+  console.log(`Auth configurado: correo + contraseña${env.GOOGLE_CLIENT_ID ? " + Google" : ""}, sin confirmación por correo, site_url ${site}`);
 }
 
 // 5 ── funciones

@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// AUTH · Sesión (Supabase Auth, correo + contraseña) y PERMISOS del usuario.
+// AUTH · Sesión (Supabase Auth, correo + contraseña o Google) y PERMISOS del usuario.
 // Los permisos salen de la matriz roles × permisos (rpc mis_permisos): la app
 // muestra u oculta según puede(), y la base vuelve a verificar todo con RLS.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -51,6 +51,15 @@ export function AuthProvider({ children }) {
     if (e) setError(traducir(e));
     return !e;
   }, []);
+  const entrarConGoogle = useCallback(async () => {
+    setError(null);
+    // prompt=select_account: Google muestra el selector de cuenta en vez de entrar en silencio con la activa
+    const { error: e } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin, queryParams: { prompt: "select_account" } },
+    });
+    if (e) setError(traducir(e));
+  }, []);
   const salir = useCallback(() => supabase.auth.signOut(), []);
   const recargarPermisos = useCallback(() => cargar(session?.user?.id), [cargar, session]);
 
@@ -62,8 +71,8 @@ export function AuthProvider({ children }) {
     esAdmin: perfil?.rol === "admin" && perfil?.estado === "activo",
     permisos: permisos || new Set(),
     puede: (...alguno) => alguno.some(p => permisos?.has(p)),
-    error, setError, entrar, registrarse, recuperar, salir, recargarPermisos,
-  }), [session, perfil, permisos, error, entrar, registrarse, recuperar, salir, recargarPermisos]);
+    error, setError, entrar, entrarConGoogle, registrarse, recuperar, salir, recargarPermisos,
+  }), [session, perfil, permisos, error, entrar, entrarConGoogle, registrarse, recuperar, salir, recargarPermisos]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -73,7 +82,8 @@ function traducir(e) {
   if (m.includes("Invalid login credentials")) return "Correo o contraseña incorrectos.";
   if (m.includes("Email not confirmed")) return "Confirma tu correo antes de iniciar sesión: revisa tu bandeja de entrada.";
   if (m.includes("User already registered")) return "Ya existe una cuenta con este correo: inicia sesión.";
-  if (m.includes("Password should be at least")) return "La contraseña debe tener al menos 8 caracteres.";
+  if (m.includes("Password should be at least")) return "La contraseña es demasiado corta.";
+  if (m.includes("provider is not enabled")) return "El inicio de sesión con Google aún no está activado en este proyecto.";
   if (m.includes("Unable to validate email address")) return "El correo electrónico no es válido.";
   if (m.includes("rate limit")) return "Demasiados intentos seguidos: espera un minuto.";
   return m || "Ocurrió un error inesperado.";
