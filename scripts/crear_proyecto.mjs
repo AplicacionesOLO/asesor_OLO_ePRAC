@@ -77,6 +77,8 @@ if (paso("migraciones")) {
 if (paso("secretos")) {
   const faltan = ["openIA", "BPA_API_URL", "BPA_API_KEY", "ASESOR_API_KEY"].filter(k => !env[k]);
   if (!env.SINCRONIZAR_BPA_CLAVE) { escribirEnv({ SINCRONIZAR_BPA_CLAVE: crypto.randomBytes(32).toString("base64url") }); env = leerEnv(); }
+  // clave con la que el asesor se llama a sí mismo para seguir un análisis en segundo plano (y el rescate de pg_cron)
+  if (!env.ASESOR_TICK_CLAVE) { escribirEnv({ ASESOR_TICK_CLAVE: crypto.randomBytes(32).toString("base64url") }); env = leerEnv(); }
   if (faltan.length) throw new Error(`Faltan en el .env: ${faltan.join(", ")}`);
   await gestion("POST", `/v1/projects/${ref}/secrets`, [
     { name: "OPENAI_API_KEY", value: env.openIA },
@@ -84,6 +86,7 @@ if (paso("secretos")) {
     { name: "BPA_API_KEY", value: env.BPA_API_KEY },
     { name: "ASESOR_API_KEY", value: env.ASESOR_API_KEY },
     { name: "SINCRONIZAR_BPA_CLAVE", value: env.SINCRONIZAR_BPA_CLAVE },
+    { name: "ASESOR_TICK_CLAVE", value: env.ASESOR_TICK_CLAVE },
   ]);
   // Vault: el job nube «sincronizar_bpa» llama a la función con esta URL y clave
   const vault = (nombre, valor) => `do $$ begin
@@ -92,7 +95,11 @@ if (paso("secretos")) {
     else perform vault.create_secret('${valor.replace(/'/g, "''")}', '${nombre}'); end if; end $$;`;
   await sql(ref, vault("sincronizar_bpa_url", `https://${ref}.supabase.co/functions/v1/sincronizar-bpa`));
   await sql(ref, vault("sincronizar_bpa_clave", env.SINCRONIZAR_BPA_CLAVE));
-  console.log("Secretos de las funciones guardados (OPENAI_API_KEY, BPA_API_URL, BPA_API_KEY, ASESOR_API_KEY, SINCRONIZAR_BPA_CLAVE) y Vault del job sincronizar_bpa.");
+  // Vault: el rescate de análisis en segundo plano (asesor_trabajos_rescate) relanza los tramos quietos
+  await sql(ref, vault("asesor_tick_url", `https://${ref}.supabase.co/functions/v1/asesor`));
+  await sql(ref, vault("asesor_tick_clave", env.ASESOR_TICK_CLAVE));
+  await sql(ref, vault("asesor_anon_key", env.SUPABASE_ANON_KEY));
+  console.log("Secretos de las funciones guardados (OPENAI_API_KEY, BPA_API_URL, BPA_API_KEY, ASESOR_API_KEY, SINCRONIZAR_BPA_CLAVE, ASESOR_TICK_CLAVE) y Vault (sincronizar_bpa y rescate del asesor).");
 }
 
 // 4 ── auth

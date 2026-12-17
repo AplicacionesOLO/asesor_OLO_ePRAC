@@ -48,6 +48,15 @@ export async function responder(cuerpo: Record<string, unknown>): Promise<{ ok: 
   return { ok: r.ok, status: r.status, b };
 }
 
+/** Estado de una respuesta creada con background: true (queued | in_progress | completed | failed | cancelled | incomplete). */
+// deno-lint-ignore no-explicit-any
+export async function leerRespuesta(id: string): Promise<{ ok: boolean; status: number; b: any }> {
+  const r = await fetch(`https://api.openai.com/v1/responses/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${OPENAI_API_KEY}` } });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) console.error(`OpenAI ${r.status} al leer ${id} · ${String(b?.error?.message ?? "").slice(0, 300)}`);
+  return { ok: r.ok, status: r.status, b };
+}
+
 export const mensajeErrorOpenAI = (status: number, b: { error?: { message?: string } }) => status === 401
   ? "La clave de OpenAI no es válida (se venció, se revocó o se cambió). Un administrador debe actualizar el secreto OPENAI_API_KEY del proyecto."
   : `OpenAI: ${b?.error?.message ?? status}`;

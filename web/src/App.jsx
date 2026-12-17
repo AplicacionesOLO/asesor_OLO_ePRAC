@@ -14,6 +14,7 @@ import logo from "./assets/olo-logo.png";
 
 const AsesorView = lazy(() => import("./views/asesor/AsesorView.jsx").then(m => ({ default: m.AsesorView })));
 const CostosIA = lazy(() => import("./views/monitor/CostosIA.jsx").then(m => ({ default: m.CostosIA })));
+const CasosView = lazy(() => import("./views/monitor/CasosView.jsx").then(m => ({ default: m.CasosView })));
 const Jobs = lazy(() => import("./views/monitor/Jobs.jsx").then(m => ({ default: m.Jobs })));
 const Usuarios = lazy(() => import("./views/admin/Usuarios.jsx").then(m => ({ default: m.Usuarios })));
 const Manuales = lazy(() => import("./views/asesor/Manuales.jsx").then(m => ({ default: m.Manuales })));
@@ -33,6 +34,7 @@ const MENU = [
   ]],
   ["Monitor", [
     ["costos", "Costos de IA", "grafico", ["costos.ver"], "Gasto de OpenAI por día, función, modelo y usuario"],
+    ["casos", "Banco de casos", "diana", ["asesor.casos"], "Casos resueltos para medir la precisión del asesor: evaluación automática con juez"],
     ["jobs", "Jobs programados", "reloj", ["jobs.ver"], "Despachador, puente de datos y tareas de la nube"],
   ]],
   ["Administración", [
@@ -70,6 +72,7 @@ export default function App() {
   else if (id === "manuales") vista = <Manuales/>;
   else if (id === "costos") vista = <CostosIA/>;
   else if (id === "jobs") vista = <Jobs/>;
+  else if (id === "casos") vista = <CasosView/>;
   else if (id === "usuarios") vista = <Usuarios/>;
   else vista = <MatrizPermisos/>;
 

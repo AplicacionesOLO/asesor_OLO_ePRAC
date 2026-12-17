@@ -12,7 +12,13 @@
 - Costos de IA: toda llamada a OpenAI pasa por `_shared/ia.ts` (`puedeGastar` antes, `registrarUso` después).
 - Jobs: tabla `jobs` (motor equipo | permanente | nube). Los de nube son funciones `job_*` que
   llama `jobs_tick()` cada 5 min con pg_cron; los de equipo, `worker/despachador.js` (lista blanca `JOBS`).
-- Límite de Supabase: una Edge Function debe responder antes de 150 s; el asesor usa un presupuesto de 80 s.
+- Límite de Supabase: una Edge Function debe responder antes de 150 s. Por eso el asesor corre EN SEGUNDO PLANO:
+  cada pregunta es un trabajo (`asesor_trabajos`) que la función avanza por tramos de ~95 s (OpenAI en modo
+  background) y se vuelve a llamar sola con `ASESOR_TICK_CLAVE`; la web sigue el estado y `asesor_trabajos_rescate()`
+  (pg_cron, cada minuto) relanza los trabajos quietos. Tope de un análisis: 7 min.
+- Banco de casos (`asesor_casos`, permiso `asesor.casos`): casos con la causa real para medir la precisión.
+  Antes y después de cambiar instrucciones o herramientas del asesor, correr una evaluación (Monitor › Banco de casos)
+  y comparar el % en 1.er lugar: una mejora para un caso no debe empeorar otros.
 - Secretos: solo en `.env` (gitignored) y en los secretos de Supabase. Nunca imprimirlos ni
   ponerlos en el código. La web solo usa la llave anon.
 - Verificación: `npm --prefix web run lint`, `npm run build`; funciones: `npx -y deno check supabase/functions/<fn>/index.ts`.

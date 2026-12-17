@@ -13,6 +13,7 @@ const P = {
   salir:     <><path d="M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/></>,
   contraer:  <><path d="M15 6l-6 6 6 6"/></>,
   expandir:  <><path d="M9 6l6 6-6 6"/></>,
+  diana:     <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></>,
   clip:      <><path d="M20 11.5 12.3 19.2a5 5 0 0 1-7.1-7.1l8.1-8.1a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3"/></>,
   microfono: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></>,
   enviar:    <><path d="M5 12h13M13 6l6 6-6 6"/></>,

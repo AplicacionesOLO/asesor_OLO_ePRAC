@@ -38,7 +38,7 @@ export function AsesorView({ seccion, verSol, setVerSol, irA }) {
   if (seccion === "eprac") return <DocumentacionEprac verSol={verSol} setVerSol={setVerSol}/>;
   if (seccion === "conocimiento") return <Conocimiento/>;
   if (seccion === "abstracto") return <Abstracto/>;
-  return <Consultar modo={seccion === "pruebas" ? "pruebas" : "cambios"} onVerSolicitud={id => { setVerSol(id); irA("eprac"); }}/>;
+  return <Consultar modo={seccion === "pruebas" ? "pruebas" : "cambios"} onVerSolicitud={id => { setVerSol(id); irA("eprac"); }} irA={irA}/>;
 }
 
 // ── Consultar: conversación con el asesor ───────────────────────────────────
@@ -87,7 +87,7 @@ function usePuente(activo) {
 
 const modoDe = (r) => (r?.modo === "pruebas" ? "pruebas" : "cambios");
 
-function Consultar({ modo, onVerSolicitud }) {
+function Consultar({ modo, onVerSolicitud, irA }) {
   const { puede, perfil: profile } = useAuth();
   const sk = SKINS[modo];
   const isAdmin = puede("asesor.conversaciones.eliminar");
@@ -97,7 +97,7 @@ function Consultar({ modo, onVerSolicitud }) {
   const [armando, setArmando] = useState(false);     // formulario de la ficha abierto
   const fichaRef = useRef(ficha);
   useEffect(() => { fichaRef.current = ficha; }, [ficha]);
-  const puente = usePuente(modo === "pruebas");
+  const puente = usePuente(modo === "pruebas" || !!ficha);   // en cambios, cuando hay países (consulta las bases)
   const puenteVivo = puente?.hace != null && puente.hace < 90;
   const [conv, setConv] = useState(nuevoId);
   const [turnos, setTurnos] = useState([]);          // { pregunta, respuesta, modelo, tokens, herramientas, duracion_ms, created_at, cargando, error }
@@ -165,7 +165,7 @@ function Consultar({ modo, onVerSolicitud }) {
     const contexto = [...extra, ...adjuntosDeLaConversacion()].map(a => { const imagenes = (a.imagenes || []).slice(0, quedan); quedan -= imagenes.length; return { ...a, imagenes, previo:true }; });
     setTurnos(ts => [...ts, { pregunta, modo, cargando:true, voz:desdeVoz, created_at:new Date().toISOString(), adjModelo: nuevos, adjuntos: adjuntos.map(a => ({ nombre:a.nombre, tipo:a.tipo, destino:a.destino })) }]);
     turnosRef.current = [...turnosRef.current, { pregunta, adjModelo: nuevos }];   // la voz lo ve ya, sin esperar al render
-    if (!desdeVoz) avisarVoz(`Por escrito preguntaron: «${pregunta.slice(0, 300)}»${adjuntos.length ? `, con ${adjuntos.length} adjunto${adjuntos.length === 1 ? "" : "s"}: ${adjuntos.map(a => a.nombre).join(", ")}` : ""}. El asesor lo está analizando (20 a 60 s). Los adjuntos ya los puedes leer con ver_adjuntos.`);
+    if (!desdeVoz) avisarVoz(`Por escrito preguntaron: «${pregunta.slice(0, 300)}»${adjuntos.length ? `, con ${adjuntos.length} adjunto${adjuntos.length === 1 ? "" : "s"}: ${adjuntos.map(a => a.nombre).join(", ")}` : ""}. El asesor lo está analizando en segundo plano (puede tardar unos minutos). Los adjuntos ya los puedes leer con ver_adjuntos.`);
     // 1) cada original se guarda donde va (Documentación oficial ePRAC o Conocimiento abstracto)
     const meta = [];
     for (const a of adjuntos) {
@@ -173,8 +173,13 @@ function Consultar({ modo, onVerSolicitud }) {
       catch (e) { meta.push({ nombre:a.nombre, tipo:a.tipo, destino:a.destino, error:e.message }); }
     }
     // 2) el asesor responde viendo los adjuntos
-    const { data, error } = await supabase.functions.invoke("asesor", { body:{ pregunta, historial, conversacion:conv, modo, ficha: fichaRef.current || undefined,
+    //    corre en segundo plano: la función devuelve el trabajo y aquí se sigue su avance
+    const marcarFase = fase => setTurnos(ts => { const i = ts.findLastIndex(t => t.cargando && t.pregunta === pregunta); return i < 0 ? ts : ts.map((t, k) => k === i ? { ...t, fase } : t); });
+    const inicio = await supabase.functions.invoke("asesor", { body:{ pregunta, historial, conversacion:conv, modo, ficha: fichaRef.current || undefined, segundo_plano:true,
       adjuntos: [...nuevos, ...contexto], adjuntos_meta: meta.filter(m => !m.error) } });
+    const { data, error } = inicio.error || inicio.data?.error || !inicio.data?.trabajo_id
+      ? { data: inicio.data, error: inicio.error || (inicio.data?.error ? null : { message:"El asesor no devolvió el análisis." }) }
+      : await seguirTrabajo(inicio.data.trabajo_id, marcarFase);
     const fallo = error || data?.error;
     setTurnos(ts => { const i = ts.findLastIndex(t => t.cargando && t.pregunta === pregunta); return ts.map((t, k) => k !== i ? t : fallo
       ? { ...t, cargando:false, adjuntos: meta, adjModelo: nuevos, error: data?.error || error?.message || "No se pudo consultar al asesor." }
@@ -216,6 +221,14 @@ function Consultar({ modo, onVerSolicitud }) {
     };
     setTurnos(ts => ts.map((t, i) => { const r = h.rows[i]; const ms = metas.filter(m => m.consulta === r?.id);
       return ms.length ? { ...t, adjModelo: ms.map(m => ({ nombre:m.nombre, tipo:m.tipo, nota:null, texto:textoDe(m), imagenes:[] })) } : t; }));
+  };
+  // «Agregar al banco de casos»: lleva la pregunta, la ficha y la evidencia; la causa real la escribe quien sabe la respuesta
+  const alBanco = (t) => {
+    const evidencia = (t.adjuntos || []).filter(a => a.texto).map(a => ({ nombre:a.nombre, tipo:a.tipo, texto:a.texto }));
+    const delModelo = evidencia.length ? [] : (t.adjModelo || []).filter(a => a.texto).map(a => ({ nombre:a.nombre, tipo:a.tipo, texto:a.texto }));
+    sessionStorage.setItem("caso_desde_consulta", JSON.stringify({ modo:t.modo || modo, pregunta:t.pregunta, ficha:t.respuesta?.ficha || fichaRef.current || null,
+      adjuntos:[...evidencia, ...delModelo], consultas_excluidas: turnos.filter(x => x.id).map(x => x.id), fuente:`Consulta ${t.id} del asesor` }));
+    irA("casos");
   };
   const nueva = () => { if (cargando) return; setConv(nuevoId()); setTurnos([]); setTexto(""); setAdj([]); setFicha(null); setArmando(true); };
   // pruebas: arranca con el objetivo · cambios: abre el chat para describir el cambio
@@ -296,10 +309,12 @@ function Consultar({ modo, onVerSolicitud }) {
           {t.cargando ? <div style={{ alignSelf:"flex-start", maxWidth:"80%", background:DESIGN.sunken, border:`1px solid ${DESIGN.border}`, borderRadius:"14px 14px 14px 4px", padding:"10px 14px", fontSize:13, color:DESIGN.inkSoft }}>
               <span style={{ fontWeight:600, color:"#111827" }}>Asesor</span> {SKINS[t.modo || "cambios"].pensando}
               <span style={{ marginLeft:4 }}>{[0, 1, 2].map(k => <span key={k} style={{ animation:`asesorPunto 1.2s ${k * 0.2}s infinite` }}>•</span>)}</span>
-              <span style={{ marginLeft:8, fontSize:11.5, color:DESIGN.muted }}>{seg} s</span>
+              <span style={{ marginLeft:8, fontSize:11.5, color:DESIGN.muted }}>{seg < 60 ? `${seg} s` : `${Math.floor(seg / 60)} min ${seg % 60} s`}</span>
+              {t.fase && <div style={{ fontSize:12, color:"#374151", marginTop:5 }}>{t.fase}</div>}
+              {seg > 20 && <div style={{ fontSize:11.5, color:DESIGN.muted, marginTop:4 }}>Análisis a fondo en segundo plano: puede tardar unos minutos. Si sales de esta pantalla sigue corriendo y queda en «Conversaciones».</div>}
             </div>
             : t.error ? <div style={{ alignSelf:"flex-start", maxWidth:"80%", background:"#fef2f2", border:"1px solid #fecaca", borderRadius:"14px 14px 14px 4px", padding:"10px 14px", fontSize:13, color:"#991b1b" }}>{t.error}</div>
-            : <Burbuja t={t} onVer={() => setModal(t)} perfil={profile}/>}
+            : <Burbuja t={t} onVer={() => setModal(t)} perfil={profile} alBanco={puede("asesor.casos") ? () => alBanco(t) : null}/>}
         </Fragment>)}
         <div ref={finRef}/>
       </div>
@@ -362,7 +377,23 @@ function EvidenciaLeida({ items }) {
   </details>;
 }
 
-function Burbuja({ t, onVer, perfil }) {
+// Sigue un trabajo del asesor hasta que termine; si se queda quieto, pide que siga
+async function seguirTrabajo(id, alAvanzar) {
+  const t0 = Date.now(); let fase = null, empujado = 0;
+  while (Date.now() - t0 < 15 * 60_000) {
+    await new Promise(r => setTimeout(r, 2000));
+    const { data: t, error } = await supabase.from("asesor_trabajos").select("estado,fase,resultado,error,actualizado_at").eq("id", id).maybeSingle();
+    if (error || !t) continue;
+    if (t.estado === "listo") return { data: t.resultado, error: null };
+    if (t.estado === "error" || t.estado === "cancelado") return { data: { error: t.error || "El análisis se detuvo." }, error: null };
+    if (t.fase !== fase) { fase = t.fase; alAvanzar(fase); }
+    const quieto = Date.now() - new Date(t.actualizado_at).getTime();
+    if (quieto > 50_000 && Date.now() - empujado > 45_000) { empujado = Date.now(); supabase.functions.invoke("asesor", { body:{ accion:"seguir", trabajo_id:id } }); }
+  }
+  return { data: { error: "El análisis está tardando más de lo normal: revisa en unos minutos en «Conversaciones»." }, error: null };
+}
+
+function Burbuja({ t, onVer, perfil, alBanco }) {
   const x = t.respuesta || {}, v = veredictoDe(t), prueba = esPrueba(t);
   return <div style={{ alignSelf:"flex-start", maxWidth:"82%", background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:"12px 12px 12px 3px", padding:"12px 15px" }}>
     <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", marginBottom:6 }}>
@@ -386,6 +417,8 @@ function Burbuja({ t, onVer, perfil }) {
       </span>
     </div>
     {t.id && <Valorar consultaId={t.id} perfil={perfil}/>}
+    {t.id && alBanco && <button onClick={alBanco} title="Guardar este caso en el banco de casos para medir la precisión del asesor (necesitas la causa real)"
+      style={{ marginTop:6, background:"none", border:"none", padding:0, fontSize:11.5, color:DESIGN.muted, cursor:"pointer", textDecoration:"underline", fontFamily:DESIGN.font }}>Agregar al banco de casos</button>}
   </div>;
 }
 
