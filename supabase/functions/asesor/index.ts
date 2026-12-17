@@ -36,7 +36,7 @@ Método (usa las herramientas antes de concluir):
 Profundidad: haz normalmente entre 5 y 10 consultas; usa ver_tabla en las 2–4 tablas más importantes. Usa "falta_informacion" solo si de verdad no hay evidencia para decidir; si hay un precedente claro y la estructura lo permite, da un veredicto (viable / viable_con_riesgos / no_recomendable) y deja lo incierto en preguntas_abiertas.
 
 Reglas:
-- Adjuntos: si la pregunta trae archivos (capturas, fotos, fotogramas de un video, PDF, Word, correos), analízalos PRIMERO: describe lo que muestran que importa para el cambio (errores en pantalla, campos, datos, pasos) y úsalos como evidencia junto con las herramientas. Cítalos en fuentes con id «adjunto» y el nombre del archivo como título. Si un adjunto no se ve bien o no alcanza, dilo en preguntas_abiertas.
+- Adjuntos: si la pregunta trae archivos (capturas, fotos, fotogramas de un video, PDF, Word, correos), analízalos PRIMERO: describe lo que muestran que importa para el cambio (errores en pantalla, campos, datos, pasos) y úsalos como evidencia junto con las herramientas. Transcribe el texto visible de cada imagen como un OCR e interprétalo; deja ambas cosas en evidencia_adjuntos. Cítalos en fuentes con id «adjunto» y el nombre del archivo como título. Si un adjunto no se ve bien o no alcanza, dilo en preguntas_abiertas.
 - No inventes tablas, columnas, pantallas ni solicitudes: si no las encontraste con las herramientas, dilo. Si falta información para decidir, usa el veredicto "falta_informacion" y di qué preguntar.
 - La estructura de las tablas de eFlow es la real de EFLOW_OLO (producción Costa Rica). Venezuela (Beval, Febeca, Sillaca) usa el mismo producto con diferencias puntuales. Softland de Venezuela (SOFTLANDQA) todavía no se puede leer. Las solicitudes con verificado = true fueron confirmadas por ePRAC como desarrollos verificados en el WMS (lista «Desarrollos OLO 2026», con su proforma): trátalas como cambios que YA EXISTEN en el sistema y cítalas como precedente firme; las de origen «lista» no tienen documento, solo su nombre. OLO tiene su propio Softland (compañía OVERSEAS): sus pantallas están documentadas en los documentos «Softland OLO (OVERSEAS)»; el diccionario de tablas de Softland viene del cliente Cofersa (QA CR).
 - Los procesos marcados BORRADOR son inferidos: úsalos con cautela.
@@ -75,7 +75,7 @@ const HERRAMIENTAS = [
 
 const ESQUEMA = {
   type: "object", additionalProperties: false,
-  required: ["reformulacion", "veredicto", "resumen", "analisis", "implicaciones", "afecta", "solicitudes_relacionadas", "por_ambiente", "recomendacion", "preguntas_abiertas", "fuentes", "consultas_previas"],
+  required: ["reformulacion", "veredicto", "resumen", "analisis", "implicaciones", "afecta", "solicitudes_relacionadas", "por_ambiente", "recomendacion", "preguntas_abiertas", "fuentes", "consultas_previas", "evidencia_adjuntos"],
   properties: {
     reformulacion: { type: "string" },
     veredicto: { type: "string", enum: ["viable", "viable_con_riesgos", "no_recomendable", "falta_informacion"] },
@@ -96,6 +96,9 @@ const ESQUEMA = {
     fuentes: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "titulo"], properties: { id: { type: "string" }, titulo: { type: "string" } } } },
     consultas_previas: { type: "array", description: "Consultas anteriores que se reutilizaron (vacío si no hubo)", items: { type: "object", additionalProperties: false, required: ["id", "fecha", "uso"],
       properties: { id: { type: "string" }, fecha: { type: "string" }, uso: { type: "string", description: "Qué se tomó de ella" } } } },
+    evidencia_adjuntos: { type: "array", description: "Por cada adjunto de ESTA pregunta (no los de preguntas anteriores; vacío si no trae): transcripción fiel e interpretación", items: { type: "object", additionalProperties: false, required: ["nombre", "texto_leido", "interpretacion"],
+      properties: { nombre: { type: "string" }, texto_leido: { type: "string", description: "Todo el texto visible, como un OCR: mensajes y códigos de error, números de documento, artículos, campos y valores, fechas y horas, pantalla o sistema. Si es un documento, lo relevante. Si no se lee algo, dilo." },
+        interpretacion: { type: "string", description: "Qué muestra y qué significa para la prueba o el cambio: sistema, ambiente, paso, error, dato clave" } } } },
   },
 };
 
@@ -197,7 +200,7 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
       ...lista.flatMap((a: any) => [
         { type: "input_text", text: `${a.previo ? "Adjunto de una pregunta anterior de esta conversación" : "Adjunto"} «${String(a.nombre).slice(0, 120)}» (${a.tipo}${a.nota ? `, ${a.nota}` : ""})${a.texto ? `:\n${String(a.texto).slice(0, 15000)}` : ""}` },
         ...(Array.isArray(a.imagenes) ? a.imagenes : []).filter((x: unknown) => typeof x === "string" && x.startsWith("data:image/") && nImg++ < 8)
-          .map((x: string) => ({ type: "input_image", image_url: x, detail: "auto" })),])] : textoPregunta;
+          .map((x: string) => ({ type: "input_image", image_url: x, detail: a.previo ? "auto" : "high" })),])] : textoPregunta;
     let entrada: unknown[] = [...previos, { role: "user", content: contenido }];
     let anterior: string | null = null, final: unknown = null;
     const consumo: Consumo = { entrada: 0, cache: 0, salida: 0 };
@@ -237,7 +240,16 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
     if (final && typeof final === "object") { const f = final as Record<string, unknown>; if (pruebas) f.modo = "pruebas"; if (ficha || fichaC) f.ficha = ficha ?? fichaC; }
 
     const duracion = Date.now() - t0;
-    const adj = Array.isArray(adjuntos_meta) ? adjuntos_meta.slice(0, 20) : [];
+    const leidos = Array.isArray((final as Record<string, unknown>)?.evidencia_adjuntos) ? (final as { evidencia_adjuntos: { nombre: string; texto_leido: string; interpretacion: string }[] }).evidencia_adjuntos : [];
+    // deno-lint-ignore no-explicit-any
+    const adj = (Array.isArray(adjuntos_meta) ? adjuntos_meta.slice(0, 20) : []).map((m: any) => {
+      if (m?.destino !== "evidencia") return m;
+      const l = leidos.find(x => x.nombre === m.nombre) ?? leidos.find(x => String(x.nombre).includes(String(m.nombre)) || String(m.nombre).includes(String(x.nombre)));
+      // deno-lint-ignore no-explicit-any
+      const original = lista.find((a: any) => !a.previo && a.nombre === m.nombre)?.texto;
+      const texto = [l && `Texto leído: ${l.texto_leido}`, l && `Interpretación: ${l.interpretacion}`, original && `Contenido del archivo:\n${String(original).slice(0, 8000)}`].filter(Boolean).join("\n");
+      return { nombre: m.nombre, tipo: m.tipo, destino: "evidencia", texto: texto.slice(0, 12000) || null };
+    });
     const { data: fila } = await admin.from("asesor_consultas").insert({ pregunta, modo, adjuntos: adj, conversacion, respuesta: final, modelo: MODELO,
       tokens_entrada: consumo.entrada, tokens_salida: consumo.salida, herramientas: registro, duracion_ms: duracion, user_id: u.id, usuario: nombreDe(u) }).select("id").maybeSingle();
     const costoUsd = await registrarUso({ funcion: `asesor_${modo}`, modelo: MODELO, userId: u.id, usuario: nombreDe(u), conversacion, consultaId: fila?.id ?? null,
@@ -308,7 +320,7 @@ function docConsulta(c: any) {
   const lista = (xs: unknown) => Array.isArray(xs) ? xs.join(", ") : "";
   const texto = [
     `Consulta al asesor del ${fecha}: ${c.pregunta}`,
-    Array.isArray(c.adjuntos) && c.adjuntos.length && `Adjuntos: ${c.adjuntos.map((x: { nombre?: string; tipo?: string; destino?: string }) => `${x.nombre} (${x.tipo}, guardado en ${x.destino === "oficial" ? "Documentación oficial ePRAC" : "Conocimiento abstracto"})`).join(" · ")}`,
+    Array.isArray(c.adjuntos) && c.adjuntos.length && `Adjuntos: ${c.adjuntos.map((x: { nombre?: string; tipo?: string; destino?: string }) => `${x.nombre} (${x.tipo}, ${x.destino === "evidencia" ? "evidencia de la consulta" : `guardado en ${x.destino === "oficial" ? "Documentación oficial ePRAC" : "Conocimiento abstracto"}`})`).join(" · ")}`,
     `Veredicto: ${r.veredicto ?? "—"}`, r.resumen && `Resumen: ${r.resumen}`, r.recomendacion && `Recomendación: ${r.recomendacion}`,
     Array.isArray(r.implicaciones) && r.implicaciones.length && `Implicaciones: ${r.implicaciones.map((i: { area?: string; detalle?: string; severidad?: string }) => `${i.area}: ${i.detalle} (${i.severidad})`).join(" · ")}`,
     Array.isArray(r.por_ambiente) && r.por_ambiente.length && `QA vs. producción: ${r.por_ambiente.map((x: { pais?: string; ambiente?: string; impacto?: string; verificado?: boolean }) => `${x.pais} ${x.ambiente}: ${x.impacto}${x.verificado ? "" : " (no verificado)"}`).join(" · ")}`,

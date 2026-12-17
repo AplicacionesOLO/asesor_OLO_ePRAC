@@ -31,7 +31,7 @@ Reglas:
 - Cada afirmación sobre el estado sale de una consulta: cita base, tabla, columna y valor en recorrido y consultas_bd. Lo que no verificaste queda como no_verificado.
 - QA y PROD son ambientes distintos: no mezcles resultados; si preguntan por uno, consulta ese.
 - consulta_sql: solo SELECT, siempre con WHERE y TOP sobre tablas grandes, con WITH (NOLOCK); nunca recorras tablas enteras. Usa los nombres de columnas reales (ver_tabla te los da).
-- Adjuntos: si traen el archivo enviado (JSON, XML, Excel, captura del error), úsalo como evidencia principal.
+- Adjuntos = EVIDENCIA DE LA PRUEBA (capturas de pantalla, fotos, PDF, Excel, correos, el JSON/XML enviado). Léelos PRIMERO y a fondo: transcribe todo el texto visible como un OCR (mensajes y códigos de error, números de documento, artículos, cantidades, unidades, fechas y horas, usuario, pantalla, ambiente) e interpreta qué muestran. Con esos datos busca en las bases (el número de documento, el artículo, la hora del error). Deja la transcripción y la interpretación de cada adjunto en evidencia_adjuntos y cítalo en fuentes con id «adjunto». Si una imagen no se lee bien, dilo y pide una mejor en informacion_necesaria.
 - No muestres credenciales ni datos personales innecesarios.
 - Escribe en español claro, para personas de operación y TI.
 - Es una conversación: si la pregunta se apoya en las anteriores («¿y en PROD?», «ya te mandé el JSON»), sigue con el mismo documento.`;
@@ -94,7 +94,7 @@ export const HERRAMIENTAS_PRUEBAS = [
 
 export const ESQUEMA_PRUEBAS = {
   type: "object", additionalProperties: false,
-  required: ["reformulacion", "veredicto", "resumen", "analisis", "recorrido", "causas_probables", "informacion_necesaria", "responsable", "recomendacion", "consultas_bd", "fuentes", "consultas_previas"],
+  required: ["reformulacion", "veredicto", "resumen", "analisis", "recorrido", "causas_probables", "informacion_necesaria", "responsable", "recomendacion", "consultas_bd", "fuentes", "consultas_previas", "evidencia_adjuntos"],
   properties: {
     reformulacion: { type: "string", description: "Qué se envió y qué se quiere saber, en una frase (documento, cliente, ambiente)" },
     veredicto: { type: "string", enum: ["llego_ok", "llego_con_errores", "en_proceso", "no_llego", "falta_informacion"] },
@@ -113,6 +113,9 @@ export const ESQUEMA_PRUEBAS = {
     fuentes: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "titulo"], properties: { id: { type: "string" }, titulo: { type: "string" } } } },
     consultas_previas: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "fecha", "uso"],
       properties: { id: { type: "string" }, fecha: { type: "string" }, uso: { type: "string" } } } },
+    evidencia_adjuntos: { type: "array", description: "Por cada adjunto de ESTA pregunta (no los de preguntas anteriores; vacío si no trae): transcripción fiel e interpretación", items: { type: "object", additionalProperties: false, required: ["nombre", "texto_leido", "interpretacion"],
+      properties: { nombre: { type: "string" }, texto_leido: { type: "string", description: "Todo el texto visible, como un OCR: mensajes y códigos de error, números de documento, artículos, campos y valores, fechas y horas, pantalla o sistema. Si es un documento, lo relevante. Si no se lee algo, dilo." },
+        interpretacion: { type: "string", description: "Qué muestra y qué significa para la prueba o el cambio: sistema, ambiente, paso, error, dato clave" } } } },
   },
 };
 

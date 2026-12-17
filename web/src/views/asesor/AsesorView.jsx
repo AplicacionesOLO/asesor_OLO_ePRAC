@@ -121,7 +121,7 @@ function Consultar({ modo, onVerSolicitud }) {
     for (const f of archivos) {
       const tmp = { id:`adj-${++nAdj.current}-${f.name}`, nombre:f.name, preparando:true };
       setAdj(as => [...as, tmp]);
-      prepararAdjunto(f).then(a => { setAdj(as => as.map(x => x.id === tmp.id ? a : x));
+      prepararAdjunto(f, { evidencia:true }).then(a => { setAdj(as => as.map(x => x.id === tmp.id ? a : x));
         if (!a.error) avisarVoz(`Acaban de adjuntar en el chat «${a.nombre}» (${a.tipo}${a.nota ? `, ${a.nota}` : ""}); está en la caja de texto, todavía sin enviar. Ya lo puedes leer con ver_adjuntos.`); });
     }
   };
@@ -207,6 +207,7 @@ function Consultar({ modo, onVerSolicitud }) {
     const sids = (ofi.data || []).map(c => c.solicitud_id).filter(Boolean);
     const { data: sols } = sids.length ? await supabase.from("solicitudes_cambio").select("id,titulo,como,necesito,para,situacion_actual,descripcion").in("id", sids) : { data: [] };
     const textoDe = (m) => {
+      if (m.destino === "evidencia") return m.texto || "(evidencia de la consulta; no se guardó el archivo)";
       const a = (abs.data || []).find(x => x.id === m.ref);
       if (a) { const r = a.resultado || {}; return [r.resumen && `Resumen: ${r.resumen}`, r.texto_extraido && `Texto: ${r.texto_extraido}`, a.contenido].filter(Boolean).join("\n").slice(0, 15000); }
       const c = (ofi.data || []).find(x => x.id === m.ref), s = c && (sols || []).find(x => x.id === c.solicitud_id);
@@ -225,7 +226,7 @@ function Consultar({ modo, onVerSolicitud }) {
     else if (descripcion || listos.length) { setAdj([]); consultar(descripcion || "Analiza los archivos adjuntos: ¿qué cambio describen, qué implican para el WMS y cómo afectan a QA y a producción?", false, listos); } };
   const cancelarFicha = () => { setArmando(false); setAdj([]); };
   // Zona de adjuntos de los formularios iniciales (mismos adjuntos que el chat)
-  const zonaAdj = <ZonaAdjuntos adj={adj} setAdj={setAdj} onAgregar={agregarArchivos}/>;
+  const zonaAdj = <ZonaAdjuntos adj={adj} setAdj={setAdj} onAgregar={agregarArchivos} fijo={modo === "pruebas"}/>;
   const sinFicha = !ficha && !turnos.length;   // se empieza con «Iniciar prueba» / «Iniciar solicitud»
   // «Generar solicitud»: el asesor redacta los campos del machote de ePRAC y el navegador arma el Word
   const [generando, setGenerando] = useState(false);
@@ -290,7 +291,7 @@ function Consultar({ modo, onVerSolicitud }) {
         {turnos.map((t, i) => <Fragment key={i}>
           <div style={{ alignSelf:"flex-end", maxWidth:"75%", background:"#111827", color:"#fff", borderRadius:"12px 12px 3px 12px", padding:"9px 13px", fontSize:13.5, lineHeight:1.5, whiteSpace:"pre-wrap" }}>{t.pregunta}
             {t.adjuntos?.length > 0 && <div style={{ display:"grid", gap:3, marginTop:6, whiteSpace:"normal" }}>{t.adjuntos.map((a, k) => <div key={k} style={{ fontSize:11.5, background:"rgba(255,255,255,0.16)", borderRadius:6, padding:"3px 7px" }}>
-              <span style={{ display:"inline-grid", verticalAlign:"-2px", marginRight:4 }}><Icono n="clip" t={12}/></span>{a.nombre} <span style={{ opacity:0.85 }}>→ {a.error ? `no se guardó: ${a.error}` : t.cargando && !a.ref ? `guardando en ${DESTINOS[a.destino]}…` : `guardado en ${DESTINOS[a.destino]}`}</span></div>)}</div>}
+              <span style={{ display:"inline-grid", verticalAlign:"-2px", marginRight:4 }}><Icono n="clip" t={12}/></span>{a.nombre} <span style={{ opacity:0.85 }}>→ {a.destino === "evidencia" ? (t.cargando ? "leyendo como evidencia…" : "evidencia de la consulta") : a.error ? `no se guardó: ${a.error}` : t.cargando && !a.ref ? `guardando (${DESTINOS[a.destino]})…` : `guardado (${DESTINOS[a.destino]})`}</span></div>)}</div>}
           </div>
           {t.cargando ? <div style={{ alignSelf:"flex-start", maxWidth:"80%", background:DESIGN.sunken, border:`1px solid ${DESIGN.border}`, borderRadius:"14px 14px 14px 4px", padding:"10px 14px", fontSize:13, color:DESIGN.inkSoft }}>
               <span style={{ fontWeight:600, color:"#111827" }}>Asesor</span> {SKINS[t.modo || "cambios"].pensando}
@@ -302,7 +303,7 @@ function Consultar({ modo, onVerSolicitud }) {
         </Fragment>)}
         <div ref={finRef}/>
       </div>
-      {!sinFicha && adj.length > 0 && <div style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"8px 12px 0" }}><ListaAdjuntos adj={adj} setAdj={setAdj}/></div>}
+      {!sinFicha && adj.length > 0 && <div style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"8px 12px 0" }}><ListaAdjuntos adj={adj} setAdj={setAdj} fijo={modo === "pruebas"}/></div>}
       {!sinFicha && <div onDragOver={e => { e.preventDefault(); setArrastre(true); }} onDragLeave={() => setArrastre(false)} onDrop={e => { e.preventDefault(); setArrastre(false); agregarArchivos(e.dataTransfer.files); }}
         style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"10px 12px", display:"flex", gap:8, alignItems:"flex-end", background: arrastre ? "#f3f4f6" : "#fff" }}>
         <button onClick={() => inputArchivos.current?.click()} disabled={cargando} title={`Adjuntar fotos, capturas, videos cortos, PDF, Word, Excel (p. ej. los registros de una prueba) o correos (hasta ${MAX_MB} MB c/u). También puedes arrastrarlos o pegar una captura.`}
@@ -346,6 +347,21 @@ function Consultar({ modo, onVerSolicitud }) {
 }
 
 // Respuesta del asesor como burbuja: veredicto, resumen y recomendación; el resto en el modal
+// Transcripción (OCR) e interpretación de cada adjunto-evidencia
+function EvidenciaLeida({ items }) {
+  return <details style={{ marginTop:8, border:`1px solid ${DESIGN.border}`, borderRadius:8, background:"#fafafa" }}>
+    <summary style={{ cursor:"pointer", fontSize:12.5, fontWeight:600, color:"#374151", padding:"7px 10px", display:"flex", alignItems:"center", gap:6 }}>
+      <Icono n="clip" t={13}/>Lo que leí en {items.length === 1 ? "el adjunto" : `los ${items.length} adjuntos`}</summary>
+    <div style={{ display:"grid", gap:10, padding:"2px 12px 10px" }}>
+      {items.map((e, i) => <div key={i} style={{ fontSize:12.5, lineHeight:1.5, color:DESIGN.inkSoft }}>
+        <div style={{ fontWeight:600, color:DESIGN.ink, marginBottom:3 }}>{e.nombre}</div>
+        <div style={{ whiteSpace:"pre-wrap", fontFamily:"ui-monospace, Consolas, monospace", fontSize:11.5, background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:6, padding:"6px 8px", color:"#374151" }}>{e.texto_leido}</div>
+        <div style={{ marginTop:4 }}><b style={{ color:"#374151" }}>Interpretación: </b>{e.interpretacion}</div>
+      </div>)}
+    </div>
+  </details>;
+}
+
 function Burbuja({ t, onVer, perfil }) {
   const x = t.respuesta || {}, v = veredictoDe(t), prueba = esPrueba(t);
   return <div style={{ alignSelf:"flex-start", maxWidth:"82%", background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:"12px 12px 12px 3px", padding:"12px 15px" }}>
@@ -361,6 +377,7 @@ function Burbuja({ t, onVer, perfil }) {
     {x.resumen && <div style={{ fontSize:13.5, color:DESIGN.ink, lineHeight:1.55 }}>{x.resumen}</div>}
     {prueba && x.informacion_necesaria?.length > 0 && <div style={{ fontSize:12.5, color:"#92400e", lineHeight:1.5, marginTop:8, background:"#fffbeb", border:"1px solid #fde68a", borderRadius:8, padding:"7px 10px" }}>
       <b>Para seguir, mándame:</b><ul style={{ margin:"3px 0 0", paddingLeft:18 }}>{x.informacion_necesaria.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+    {x.evidencia_adjuntos?.length > 0 && <EvidenciaLeida items={x.evidencia_adjuntos}/>}
     {x.recomendacion && <div style={{ fontSize:12.5, color:DESIGN.inkSoft, lineHeight:1.5, marginTop:8, background:v.bg, borderRadius:8, padding:"7px 10px" }}><b style={{ color:v.color }}>Recomendación: </b>{x.recomendacion}</div>}
     <div style={{ display:"flex", gap:10, alignItems:"center", flexWrap:"wrap", marginTop:9 }}>
       <button onClick={onVer} style={{ ...btn, fontSize:12, fontWeight:600, color:"#111827", background:"#fff", border:"1px solid #d1d5db", padding:"5px 12px" }}>{prueba ? "Ver evidencia completa" : "Ver análisis completo"}</button>
@@ -466,13 +483,14 @@ function FichaPrueba({ onIniciar, onCancelar, adjuntos, preparando }) {
 }
 
 // Adjuntos preparados en el navegador: nombre, estado y dónde se guarda el original
-function ListaAdjuntos({ adj, setAdj }) {
+function ListaAdjuntos({ adj, setAdj, fijo }) {
   return <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
     {adj.map(a => <div key={a.id} style={{ display:"flex", gap:6, alignItems:"center", fontSize:12.5, background: a.error ? "#fef2f2" : DESIGN.sunken, border:`1px solid ${a.error ? "#fecaca" : DESIGN.border}`, borderRadius:8, padding:"4px 8px", maxWidth:420 }}>
       <span style={{ color:DESIGN.muted, display:"grid" }}><Icono n="clip" t={13}/></span>
       <span style={{ fontWeight:600, color:DESIGN.ink, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", maxWidth:170 }} title={a.nombre}>{a.nombre}</span>
       {a.preparando ? <span style={{ color:DESIGN.muted }}>preparando…</span>
         : a.error ? <span style={{ color:"#b91c1c" }}>{a.error}</span>
+        : fijo ? <span style={{ color:DESIGN.muted }}>{a.nota ? `${a.nota} · ` : ""}evidencia de la prueba</span>
         : <><span style={{ color:DESIGN.muted }}>{a.nota || ""}</span>
             <select value={a.destino} onChange={e => setAdj(as => as.map(x => x.id === a.id ? { ...x, destino:e.target.value } : x))} title="Dónde se guarda el original"
               style={{ fontSize:11.5, padding:"1px 4px", border:`1px solid ${DESIGN.borderStrong}`, borderRadius:5, fontFamily:DESIGN.font }}>
@@ -483,7 +501,7 @@ function ListaAdjuntos({ adj, setAdj }) {
 }
 // Zona para arrastrar, pegar o elegir archivos en los formularios iniciales
 const TIPOS_ADJ = "image/*,video/*,.pdf,.docx,.xlsx,.xlsm,.txt,.eml,.md,.csv";
-function ZonaAdjuntos({ adj, setAdj, onAgregar }) {
+function ZonaAdjuntos({ adj, setAdj, onAgregar, fijo }) {
   const ref = useRef(null);
   const [encima, setEncima] = useState(false);
   return <div style={{ display:"grid", gap:8 }}>
@@ -493,10 +511,11 @@ function ZonaAdjuntos({ adj, setAdj, onAgregar }) {
       style={{ display:"flex", alignItems:"center", gap:10, border:`1px dashed ${encima ? "#111827" : "#d1d5db"}`, background: encima ? "#f3f4f6" : "#fafafa", borderRadius:8, padding:"12px 14px", cursor:"pointer", outline:"none" }}>
       <span style={{ color:"#4b5563", display:"grid" }}><Icono n="clip" t={18}/></span>
       <span style={{ fontSize:12.5, color:"#4b5563", lineHeight:1.45 }}>Arrastra aquí documentos, imágenes o archivos, o haz clic para elegirlos.
-        <span style={{ display:"block", fontSize:11.5, color:"#9ca3af" }}>Fotos, capturas, videos cortos, PDF, Word, Excel, correos o texto · hasta {MAX_MB} MB c/u · también puedes pegar una captura.</span></span>
+        <span style={{ display:"block", fontSize:11.5, color:"#9ca3af" }}>Fotos, capturas, videos cortos, PDF, Word, Excel, correos o texto · hasta {MAX_MB} MB c/u · también puedes pegar una captura.</span>
+        <span style={{ display:"block", fontSize:11.5, color:"#9ca3af" }}>{fijo ? "Son evidencia de la prueba: el asesor lee su texto e interpreta lo que muestran; no se guardan como conocimiento." : "Por defecto son evidencia de esta consulta (no se guardan); en cada archivo puedes elegir guardarlo como conocimiento."}</span></span>
     </div>
     <input ref={ref} type="file" multiple accept={TIPOS_ADJ} style={{ display:"none" }} onChange={e => { onAgregar(e.target.files); e.target.value = ""; }}/>
-    {adj.length > 0 && <ListaAdjuntos adj={adj} setAdj={setAdj}/>}
+    {adj.length > 0 && <ListaAdjuntos adj={adj} setAdj={setAdj} fijo={fijo}/>}
   </div>;
 }
 

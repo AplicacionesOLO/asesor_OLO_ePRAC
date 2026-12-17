@@ -15,7 +15,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.mi
 
 export const MAX_MB = 15;
 export const MAX_IMAGENES = 8;            // imágenes que viajan al modelo por consulta
-export const DESTINOS = { oficial: "Documentación oficial ePRAC", abstracto: "Conocimiento abstracto" };
+// «evidencia»: solo se lee para esta consulta (no se guarda como conocimiento); es lo normal en una prueba
+export const DESTINOS = { evidencia: "Solo evidencia de la consulta", abstracto: "Guardar en Conocimiento abstracto", oficial: "Guardar en Documentación oficial ePRAC" };
 export const seguro = n => n.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.-]+/g, "_").slice(-80);
 
 // Texto de un .docx (zip; word/document.xml trae el texto)
@@ -78,7 +79,7 @@ function aJpeg(fuente, ancho, alto, max = 1280, calidad = 0.78) {
 }
 async function imagenDe(file) {
   const bmp = await createImageBitmap(file);
-  const url = aJpeg(bmp, bmp.width, bmp.height); bmp.close?.(); return url;
+  const url = aJpeg(bmp, bmp.width, bmp.height, 2000, 0.88); bmp.close?.(); return url;
 }
 async function pdfDe(file) {
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
@@ -127,7 +128,11 @@ function destinoDe(nombre, texto) {
 }
 
 // Prepara un archivo: { id, file, nombre, tipo, texto, imagenes, destino, nota, error }
-export async function prepararAdjunto(file) {
+export async function prepararAdjunto(file, { evidencia = true } = {}) {
+  const a = await prepararArchivo(file);
+  return evidencia && !a.error ? { ...a, destino: "evidencia" } : a;
+}
+async function prepararArchivo(file) {
   const base = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, file, nombre: file.name, texto: "", imagenes: [] };
   if (file.size > MAX_MB * 1048576) return { ...base, tipo: "otro", error: `Pesa más de ${MAX_MB} MB` };
   const ext = file.name.split(".").pop().toLowerCase();
@@ -155,6 +160,7 @@ export function paraElModelo(adjuntos) {
 
 // Guarda el original donde corresponde; devuelve { nombre, tipo, destino, ref }
 export async function guardarAdjunto(a, { pregunta, perfil }) {
+  if (a.destino === "evidencia") return { nombre: a.nombre, tipo: a.tipo, destino: "evidencia" };
   const quien = perfil?.nombre || perfil?.email || null;
   if (a.destino === "oficial") {
     const path = `cargas/${Date.now()}_${seguro(a.nombre)}`;
