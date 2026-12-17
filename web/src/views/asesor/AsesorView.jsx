@@ -225,6 +225,8 @@ function Consultar({ modo, onVerSolicitud }) {
   // «Generar solicitud»: el asesor redacta los campos del machote de ePRAC y el navegador arma el Word
   const [generando, setGenerando] = useState(false);
   const respondidos = turnos.filter(t => t.respuesta && !t.error);
+  const botonSolicitud = (estilo = {}) => <button onClick={generarSolicitud} disabled={generando || cargando} title="Redacta la solicitud de cambio para ePRAC (Word, formato oficial) con lo conversado"
+    style={{ display:"inline-flex", alignItems:"center", gap:7, fontSize:12.5, fontWeight:600, color:"#fff", background: generando || cargando ? "#9ca3af" : "#111827", border:"none", borderRadius:7, padding:"7px 12px", cursor: generando || cargando ? "default" : "pointer", fontFamily:DESIGN.font, ...estilo }}><Icono n="documento" t={15}/>{generando ? "Generando…" : "Generar solicitud"}</button>;
   const generarSolicitud = async () => {
     if (generando || cargando || !respondidos.length) return;
     setGenerando(true);
@@ -259,8 +261,7 @@ function Consultar({ modo, onVerSolicitud }) {
           {ficha?.paises && <span title="Países que afecta la solicitud" style={{ fontSize:12, color:"#374151", background:"#f9fafb", border:"1px solid #e5e7eb", borderRadius:7, padding:"3px 9px", whiteSpace:"nowrap" }}>{ficha.paises.join(" · ")}</span>}
           {ficha?.objetivo && <span title={`Objetivo: ${ficha.objetivo}`} style={{ fontSize:12, color:"#6b7280", background:"#f9fafb", border:"1px solid #e5e7eb", borderRadius:7, padding:"3px 9px", maxWidth:300, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{ficha.objetivo}</span>}
         </>}
-        {modo === "cambios" && respondidos.length > 0 && <button onClick={generarSolicitud} disabled={generando || cargando} title="Redacta la solicitud de cambio para ePRAC (Word, formato oficial) con lo conversado"
-          style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:7, fontSize:12.5, fontWeight:600, color:"#fff", background: generando || cargando ? "#9ca3af" : "#111827", border:"none", borderRadius:7, padding:"7px 12px", cursor: generando || cargando ? "default" : "pointer", fontFamily:DESIGN.font }}><Icono n="documento" t={15}/>{generando ? "Generando…" : "Generar solicitud"}</button>}
+        {modo === "cambios" && respondidos.length > 0 && botonSolicitud({ marginLeft:"auto" })}
         {!voz && puedeVoz && <button onClick={() => { setAvisosVoz([]); setVoz(true); }} title="Conversación de voz en tiempo real con el asesor (micrófono)"
           style={{ marginLeft: modo === "cambios" && respondidos.length > 0 ? 0 : "auto", display:"inline-flex", alignItems:"center", gap:7, fontSize:12.5, fontWeight:600, color:"#111827", background:"#fff", border:"1px solid #d1d5db", borderRadius:7, padding:"6px 12px", cursor:"pointer", fontFamily:DESIGN.font }}><Icono n="microfono" t={15}/>Hablar con el asesor</button>}
       </div>
@@ -341,9 +342,11 @@ function Consultar({ modo, onVerSolicitud }) {
       <div onClick={e => e.stopPropagation()} style={{ width:"min(1000px, 100%)", background:"#fff", borderRadius:14, boxShadow:"0 24px 60px rgba(15,23,42,.3)", padding:"6px 8px 12px" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"8px 12px 0" }}>
           <span style={{ fontSize:11, fontWeight:600, color:"#6b7280", letterSpacing:"0.08em", textTransform:"uppercase" }}>{esPrueba(modal) ? "Resultado de la prueba" : "Análisis completo"}</span>
-          <button onClick={() => setModal(null)} title="Cerrar (Esc)" style={{ background:"none", border:"none", fontSize:18, color:DESIGN.muted, cursor:"pointer" }}>✕</button>
+          <span style={{ display:"flex", gap:10, alignItems:"center" }}>{!esPrueba(modal) && modal.respuesta && botonSolicitud()}
+          <button onClick={() => setModal(null)} title="Cerrar (Esc)" style={{ background:"none", border:"none", fontSize:18, color:DESIGN.muted, cursor:"pointer" }}>✕</button></span>
         </div>
         {esPrueba(modal) ? <ResultadoPrueba r={modal}/> : <Resultado r={modal} onVerSolicitud={id => { setModal(null); onVerSolicitud(id); }}/>}
+        {!esPrueba(modal) && modal.respuesta && <div style={{ display:"flex", justifyContent:"flex-end", padding:"12px 12px 2px" }}>{botonSolicitud({ padding:"9px 16px", fontSize:13.5 })}</div>}
       </div>
     </div>}
   </div>;
