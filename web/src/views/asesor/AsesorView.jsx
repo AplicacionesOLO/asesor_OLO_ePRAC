@@ -53,7 +53,7 @@ const EJEMPLOS = ["¿Ya se pidió a ePRAC que las reglas USA_LECTOR_HH se puedan
 const SKINS = {
   cambios: { titulo:"Asesor de cambios", corto:"Cambios", icono:"", color:"#111827", suave:"#f9fafb", borde:"#e5e7eb", claro:"#9ca3af",
     pregunta:"¿Qué cambio quieres hacer en el WMS?",
-    sub:"El asesor revisa las solicitudes de cambio a ePRAC, la estructura de las bases, las pantallas y los procesos, y te dice si es viable, qué implica y qué recomienda. Puedes repreguntar sobre la misma idea.",
+    sub:"Indica a qué países afecta la solicitud: el asesor consulta EN VIVO las bases de esos países, compara QA y producción, revisa las solicitudes a ePRAC, las pantallas y los procesos, y te dice si es viable, qué implica y qué recomienda. Al final puedes generar la solicitud de cambio en Word.",
     ejemplos: EJEMPLOS, placeholder:"Describe el cambio o el problema…", pensando:"está revisando solicitudes, tablas, pantallas y procesos" },
   pruebas: { titulo:"Asesor de pruebas funcionales y técnicas", corto:"Pruebas", icono:"", color:"#111827", suave:"#f9fafb", borde:"#e5e7eb", claro:"#9ca3af",
     pregunta:"¿Qué vas a probar?",
@@ -174,7 +174,7 @@ function Consultar({ modo, onVerSolicitud }) {
       catch (e) { meta.push({ nombre:a.nombre, tipo:a.tipo, destino:a.destino, error:e.message }); }
     }
     // 2) el asesor responde viendo los adjuntos
-    const { data, error } = await supabase.functions.invoke("asesor", { body:{ pregunta, historial, conversacion:conv, modo, ficha: modo === "pruebas" ? fichaRef.current : undefined,
+    const { data, error } = await supabase.functions.invoke("asesor", { body:{ pregunta, historial, conversacion:conv, modo, ficha: fichaRef.current || undefined,
       adjuntos: [...nuevos, ...contexto], adjuntos_meta: meta.filter(m => !m.error) } });
     const fallo = error || data?.error;
     setTurnos(ts => { const i = ts.findLastIndex(t => t.cargando && t.pregunta === pregunta); return ts.map((t, k) => k !== i ? t : fallo
@@ -217,10 +217,25 @@ function Consultar({ modo, onVerSolicitud }) {
     setTurnos(ts => ts.map((t, i) => { const r = h.rows[i]; const ms = metas.filter(m => m.consulta === r?.id);
       return ms.length ? { ...t, adjModelo: ms.map(m => ({ nombre:m.nombre, tipo:m.tipo, nota:null, texto:textoDe(m), imagenes:[] })) } : t; }));
   };
-  const nueva = () => { if (cargando) return; setConv(nuevoId()); setTurnos([]); setTexto(""); setFicha(null); setArmando(modo === "pruebas"); };
-  const iniciarPrueba = (f) => { setFicha(f); fichaRef.current = f; setArmando(false);
-    consultar(`Prueba ${f.tipo.toLowerCase()} para ${f.cliente}. Objetivo: ${f.objetivo}`); };
-  const sinFicha = modo === "pruebas" && !ficha && !turnos.length;   // en pruebas se empieza con «Iniciar prueba»
+  const nueva = () => { if (cargando) return; setConv(nuevoId()); setTurnos([]); setTexto(""); setFicha(null); setArmando(true); };
+  // pruebas: arranca con el objetivo · cambios: abre el chat para describir el cambio
+  const iniciar = (f) => { setFicha(f); fichaRef.current = f; setArmando(false);
+    if (modo === "pruebas") consultar(`Prueba ${f.tipo.toLowerCase()} para ${f.cliente}. Objetivo: ${f.objetivo}`); };
+  const sinFicha = !ficha && !turnos.length;   // se empieza con «Iniciar prueba» / «Iniciar solicitud»
+  // «Generar solicitud»: el asesor redacta los campos del machote de ePRAC y el navegador arma el Word
+  const [generando, setGenerando] = useState(false);
+  const respondidos = turnos.filter(t => t.respuesta && !t.error);
+  const generarSolicitud = async () => {
+    if (generando || cargando || !respondidos.length) return;
+    setGenerando(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asesor", { body:{ accion:"generar_solicitud", modo:"cambios", conversacion:conv, ficha:fichaRef.current || undefined,
+        historial: respondidos.map(t => ({ pregunta:t.pregunta, respuesta:t.respuesta })) } });
+      if (error || data?.error) throw new Error(data?.error || error.message);
+      await descargarSolicitud(data);
+    } catch (e) { alert(`No se pudo generar la solicitud: ${e.message}`); }
+    finally { setGenerando(false); }
+  };
   // Eliminar una conversación (permiso asesor.conversaciones.eliminar): sus consultas también salen de la base de conocimiento del asesor
   const eliminarHilo = async (h) => {
     if (!isAdmin) return;
@@ -237,16 +252,19 @@ function Consultar({ modo, onVerSolicitud }) {
     <style>{`@keyframes asesorPunto { 0%,80%,100% { opacity:.25 } 40% { opacity:1 } } .asesor-ejemplo:hover { border-color:#9ca3af !important; background:#f9fafb !important; } .asesor-hilo:hover { background:#f9fafb !important; }`}</style>
     <div style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, display:"flex", flexDirection:"column", height:"calc(100vh - 124px)", minHeight:480, overflow:"hidden" }}>
       <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", padding:"10px 12px", borderBottom:`1px solid ${DESIGN.border}`, background:"#fff", minHeight:50 }}>
-        <span style={{ fontSize:13, fontWeight:600, color:"#111827", whiteSpace:"nowrap" }}>{ficha ? `Prueba ${ficha.tipo.toLowerCase()} · ${ficha.cliente}` : turnos.length ? (turnos[0].pregunta.length > 70 ? turnos[0].pregunta.slice(0, 70) + "…" : turnos[0].pregunta) : "Nueva conversación"}</span>
-        {modo === "pruebas" && <>
+        <span style={{ fontSize:13, fontWeight:600, color:"#111827", whiteSpace:"nowrap" }}>{ficha?.tipo ? `Prueba ${ficha.tipo.toLowerCase()} · ${ficha.cliente}` : turnos.length ? (turnos[0].pregunta.length > 70 ? turnos[0].pregunta.slice(0, 70) + "…" : turnos[0].pregunta) : "Nueva conversación"}</span>
+        {(modo === "pruebas" || ficha) && <>
           <span title={puente?.equipo ? `Puente de datos en ${puente.equipo}` : "Puente de datos"} style={{ display:"inline-flex", alignItems:"center", gap:6, fontSize:12, fontWeight:500, color:"#374151", border:"1px solid #e5e7eb", borderRadius:999, padding:"3px 10px" }}>
             <span style={{ width:7, height:7, borderRadius:"50%", background: puente == null ? "#9ca3af" : puenteVivo ? "#16a34a" : "#dc2626" }}/>{puente == null ? "Revisando conexión…" : puenteVivo ? "Conectado a las bases (QA y PROD)" : "Sin conexión a las bases"}</span>
-          {ficha && <span title={`Objetivo: ${ficha.objetivo}`} style={{ fontSize:12, color:"#6b7280", background:"#f9fafb", border:"1px solid #e5e7eb", borderRadius:7, padding:"3px 9px", maxWidth:300, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{ficha.objetivo}</span>}
+          {ficha?.paises && <span title="Países que afecta la solicitud" style={{ fontSize:12, color:"#374151", background:"#f9fafb", border:"1px solid #e5e7eb", borderRadius:7, padding:"3px 9px", whiteSpace:"nowrap" }}>{ficha.paises.join(" · ")}</span>}
+          {ficha?.objetivo && <span title={`Objetivo: ${ficha.objetivo}`} style={{ fontSize:12, color:"#6b7280", background:"#f9fafb", border:"1px solid #e5e7eb", borderRadius:7, padding:"3px 9px", maxWidth:300, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{ficha.objetivo}</span>}
         </>}
+        {modo === "cambios" && respondidos.length > 0 && <button onClick={generarSolicitud} disabled={generando || cargando} title="Redacta la solicitud de cambio para ePRAC (Word, formato oficial) con lo conversado"
+          style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:7, fontSize:12.5, fontWeight:600, color:"#fff", background: generando || cargando ? "#9ca3af" : "#111827", border:"none", borderRadius:7, padding:"7px 12px", cursor: generando || cargando ? "default" : "pointer", fontFamily:DESIGN.font }}><Icono n="documento" t={15}/>{generando ? "Generando…" : "Generar solicitud"}</button>}
         {!voz && puedeVoz && <button onClick={() => { setAvisosVoz([]); setVoz(true); }} title="Conversación de voz en tiempo real con el asesor (micrófono)"
-          style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:7, fontSize:12.5, fontWeight:600, color:"#111827", background:"#fff", border:"1px solid #d1d5db", borderRadius:7, padding:"6px 12px", cursor:"pointer", fontFamily:DESIGN.font }}><Icono n="microfono" t={15}/>Hablar con el asesor</button>}
+          style={{ marginLeft: modo === "cambios" && respondidos.length > 0 ? 0 : "auto", display:"inline-flex", alignItems:"center", gap:7, fontSize:12.5, fontWeight:600, color:"#111827", background:"#fff", border:"1px solid #d1d5db", borderRadius:7, padding:"6px 12px", cursor:"pointer", fontFamily:DESIGN.font }}><Icono n="microfono" t={15}/>Hablar con el asesor</button>}
       </div>
-      {modo === "pruebas" && puente && !puenteVivo && <div style={{ fontSize:12, color:"#4b5563", background:"#f9fafb", borderBottom:"1px solid #e5e7eb", padding:"7px 14px", lineHeight:1.5 }}>
+      {(modo === "pruebas" || ficha) && puente && !puenteVivo && <div style={{ fontSize:12, color:"#4b5563", background:"#f9fafb", borderBottom:"1px solid #e5e7eb", padding:"7px 14px", lineHeight:1.5 }}>
         El puente de datos no está encendido{puente.hace != null ? ` (último latido hace ${Math.round(puente.hace / 60)} min${puente.equipo ? ` en ${puente.equipo}` : ""})` : ""}: el asesor responderá con lo que sabe, sin consultar las bases. Se enciende con <code>node worker/puente.js</code> en un equipo de la red de OLO (el despachador lo relanza solo en máximo 5 minutos).</div>}
       {voz && <AsesorVoz onConsultar={q => consultar(q, true, [], todosLosAdjuntos().filter(a => !a.enviado))} obtenerAdjuntos={todosLosAdjuntos} avisos={avisosVoz} onCerrar={() => setVoz(false)}/>}
       <div style={{ flex:1, overflowY:"auto", padding:"18px 18px 8px", display:"flex", flexDirection:"column", gap:14 }}>
@@ -254,10 +272,10 @@ function Consultar({ modo, onVerSolicitud }) {
           <div style={{ width:44, height:44, borderRadius:10, border:"1px solid #e5e7eb", display:"grid", placeItems:"center", margin:"0 auto", color:"#111827" }}><Icono n={modo} t={22}/></div>
           <div style={{ fontSize:18, fontWeight:650, color:"#111827", marginTop:14, letterSpacing:"-0.01em" }}>{sk.pregunta}</div>
           <div style={{ fontSize:13, color:"#6b7280", marginTop:6, lineHeight:1.6, maxWidth:600, marginInline:"auto" }}>{sk.sub}</div>
-          {modo === "pruebas" ? (armando
-            ? <FichaPrueba onIniciar={iniciarPrueba} onCancelar={() => setArmando(false)}/>
-            : <button onClick={() => setArmando(true)} style={{ ...btn, marginTop:24, color:"#fff", background:"#111827", padding:"11px 22px", fontSize:14, display:"inline-flex", alignItems:"center", gap:8 }}><Icono n="pruebas" t={17}/>Iniciar prueba</button>)
-          : <>
+          {!ficha ? (armando
+            ? (modo === "pruebas" ? <FichaPrueba onIniciar={iniciar} onCancelar={() => setArmando(false)}/> : <FichaCambios onIniciar={iniciar} onCancelar={() => setArmando(false)}/>)
+            : <button onClick={() => setArmando(true)} style={{ ...btn, marginTop:24, color:"#fff", background:"#111827", padding:"11px 22px", fontSize:14, display:"inline-flex", alignItems:"center", gap:8 }}><Icono n={modo} t={17}/>{modo === "pruebas" ? "Iniciar prueba" : "Iniciar solicitud"}</button>)
+          : modo === "cambios" && <>
           <div style={{ fontSize:10.5, fontWeight:600, color:"#9ca3af", letterSpacing:"0.08em", textTransform:"uppercase", margin:"26px 0 8px" }}>Ejemplos</div>
           <div style={{ display:"grid", gap:6, maxWidth:600, marginInline:"auto" }}>
             {sk.ejemplos.map(x => <button key={x} onClick={() => enviar(x)} className="asesor-ejemplo" style={{ textAlign:"left", fontSize:13, color:"#374151", background:"#fff", border:"1px solid #e5e7eb", borderRadius:8, padding:"10px 14px", cursor:"pointer", fontFamily:DESIGN.font, lineHeight:1.45 }}>{x}</button>)}
@@ -306,7 +324,7 @@ function Consultar({ modo, onVerSolicitud }) {
     </div>
 
     <aside style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, padding:"12px", position:"sticky", top:80, maxHeight:"calc(100vh - 124px)", overflowY:"auto" }}>
-      <button onClick={nueva} disabled={cargando} style={{ ...btn, width:"100%", color:"#fff", background:"#111827", marginBottom:14, display:"flex", alignItems:"center", justifyContent:"center", gap:6, padding:"8px 13px" }}><Icono n="mas" t={15}/>{modo === "pruebas" ? "Nueva prueba" : "Nueva conversación"}</button>
+      <button onClick={nueva} disabled={cargando} style={{ ...btn, width:"100%", color:"#fff", background:"#111827", marginBottom:14, display:"flex", alignItems:"center", justifyContent:"center", gap:6, padding:"8px 13px" }}><Icono n="mas" t={15}/>{modo === "pruebas" ? "Nueva prueba" : "Nueva solicitud"}</button>
       <div style={{ fontSize:10.5, fontWeight:600, color:"#9ca3af", letterSpacing:"0.08em", textTransform:"uppercase", padding:"0 6px", marginBottom:6 }}>Conversaciones</div>
       {!hilos.length && <div style={{ fontSize:12.5, color:DESIGN.muted }}>Todavía no hay conversaciones.</div>}
       {hilos.map(h => { const v = veredictoDe(h.ultima), activo = h.id === conv;
@@ -343,6 +361,7 @@ function Burbuja({ t, onVer }) {
     {prueba && x.recorrido?.length > 0 && <div style={{ display:"flex", gap:4, flexWrap:"wrap", margin:"2px 0 8px" }}>{x.recorrido.map((e, i) => <span key={i} title={`${e.sistema}: ${e.detalle}`}
       style={{ fontSize:11.5, fontWeight:600, color:ESTADO_ETAPA[e.estado]?.color || DESIGN.muted, background:(ESTADO_ETAPA[e.estado]?.color || "#64748b") + "12", border:`1px solid ${(ESTADO_ETAPA[e.estado]?.color || "#64748b")}40`, borderRadius:6, padding:"2px 8px" }}>
       {ESTADO_ETAPA[e.estado]?.icono || "·"} {e.etapa}</span>)}</div>}
+    {!prueba && x.por_ambiente?.length > 0 && <div style={{ display:"flex", gap:4, flexWrap:"wrap", margin:"2px 0 8px" }}>{x.por_ambiente.map((e, i) => <span key={i} title={e.impacto} style={{ display:"inline-flex", alignItems:"center", gap:5, fontSize:11.5, fontWeight:600, color:"#374151", background:"#f9fafb", border:"1px solid #e5e7eb", borderRadius:6, padding:"2px 8px" }}><span style={{ width:6, height:6, borderRadius:"50%", background: e.verificado ? "#16a34a" : "#9ca3af" }}/>{e.pais} · {e.ambiente}</span>)}</div>}
     {x.resumen && <div style={{ fontSize:13.5, color:DESIGN.ink, lineHeight:1.55 }}>{x.resumen}</div>}
     {prueba && x.informacion_necesaria?.length > 0 && <div style={{ fontSize:12.5, color:"#92400e", lineHeight:1.5, marginTop:8, background:"#fffbeb", border:"1px solid #fde68a", borderRadius:8, padding:"7px 10px" }}>
       <b>Para seguir, mándame:</b><ul style={{ margin:"3px 0 0", paddingLeft:18 }}>{x.informacion_necesaria.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
@@ -393,6 +412,42 @@ function FichaPrueba({ onIniciar, onCancelar }) {
       <button type="submit" disabled={!listo} style={{ ...btn, color:"#fff", background: listo ? "#111827" : "#9ca3af", cursor: listo ? "pointer" : "default" }}>Comenzar prueba</button>
     </div>
   </form>;
+}
+
+// «Iniciar solicitud» (asesor de cambios): a qué países afecta. Con eso el asesor sabe qué bases consultar.
+const PAISES = ["Costa Rica", "Venezuela", "Colombia"];
+function FichaCambios({ onIniciar, onCancelar }) {
+  const [sel, setSel] = useState([]);
+  const alternar = p => setSel(xs => xs.includes(p) ? xs.filter(x => x !== p) : [...xs, p]);
+  return <form onSubmit={e => { e.preventDefault(); if (sel.length) onIniciar({ paises: PAISES.filter(p => sel.includes(p)) }); }}
+    style={{ textAlign:"left", maxWidth:520, margin:"24px auto 0", background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"18px 20px", display:"grid", gap:14 }}>
+    <div style={{ fontSize:12.5, fontWeight:600, color:"#111827" }}><span style={{ color:"#9ca3af", marginRight:6 }}>1.</span>¿A qué países afecta la solicitud?</div>
+    <div style={{ display:"grid", gridTemplateColumns:"repeat(3, 1fr)", gap:8 }}>
+      {PAISES.map(p => { const on = sel.includes(p);
+        return <label key={p} style={{ display:"flex", alignItems:"center", gap:8, fontSize:13.5, color:DESIGN.ink, border:`1px solid ${on ? "#111827" : "#d1d5db"}`, background: on ? "#f9fafb" : "#fff", borderRadius:8, padding:"10px 12px", cursor:"pointer" }}>
+          <input type="checkbox" checked={on} onChange={() => alternar(p)} style={{ accentColor:"#111827" }}/>{p}</label>; })}
+    </div>
+    <div style={{ fontSize:11.5, color:"#9ca3af" }}>Puedes elegir varios. El asesor consultará las bases de QA y producción de esos países y te dirá en qué difieren.</div>
+    <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
+      <button type="button" onClick={onCancelar} style={{ ...btn, color:"#374151", background:"#fff", border:"1px solid #d1d5db" }}>Cancelar</button>
+      <button type="submit" disabled={!sel.length} style={{ ...btn, color:"#fff", background: sel.length ? "#111827" : "#9ca3af", cursor: sel.length ? "pointer" : "default" }}>Continuar</button>
+    </div>
+  </form>;
+}
+
+// Llena la plantilla (public/plantillas/solicitud_cambio.docx: el machote de ePRAC con marcadores) y la descarga
+async function descargarSolicitud({ solicitud: s, solicitante, fecha }) {
+  const [{ default: PizZip }, { default: Docxtemplater }] = await Promise.all([import("pizzip"), import("docxtemplater")]);
+  const r = await fetch(`${import.meta.env.BASE_URL}plantillas/solicitud_cambio.docx`);
+  if (!r.ok) throw new Error("no se encontró la plantilla del documento");
+  const doc = new Docxtemplater(new PizZip(await r.arrayBuffer()), { paragraphLoop:true, linebreaks:true, nullGetter:() => "" });
+  doc.render({ ...s, solicitante, fecha });
+  const blob = doc.getZip().generate({ type:"blob", mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `SOLICITUD DE CAMBIO_${String(s.titulo || "cambio").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80)}.docx`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 // Resultado de la vista de pruebas: recorrido del documento por las bases, causas, lo que falta y la evidencia
@@ -458,6 +513,13 @@ function Resultado({ r, onVerSolicitud }) {
     </div>
     {x.resumen && <p style={{ fontSize:14.5, color:DESIGN.ink, lineHeight:1.6, margin:"12px 0 0", fontWeight:500 }}>{x.resumen}</p>}
     {x.recomendacion && <div style={{ marginTop:12, background:v.bg, border:`1px solid ${v.color}33`, borderRadius:9, padding:"10px 14px", fontSize:13.5, color:DESIGN.ink, lineHeight:1.55 }}><b style={{ color:v.color }}>Recomendación: </b>{x.recomendacion}</div>}
+    {x.por_ambiente?.length > 0 && <Caja titulo="QA vs. producción">
+      <table style={{ width:"100%", borderCollapse:"collapse", border:`1px solid ${DESIGN.border}` }}>
+        <thead><tr>{["País", "Ambiente", "Cómo afecta", "Evidencia"].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+        <tbody>{x.por_ambiente.map((e, k) => <tr key={k}><td style={{ ...td, fontWeight:600, whiteSpace:"nowrap" }}>{e.pais}</td>
+          <td style={{ ...td, whiteSpace:"nowrap" }}><span title={e.verificado ? "Verificado en la base" : "Sin verificar en la base"} style={{ display:"inline-flex", alignItems:"center", gap:6 }}><span style={{ width:7, height:7, borderRadius:"50%", background: e.verificado ? "#16a34a" : "#9ca3af" }}/>{e.ambiente}</span></td>
+          <td style={td}>{e.impacto}</td><td style={{ ...td, fontSize:12, color:DESIGN.inkSoft }}>{e.evidencia}</td></tr>)}</tbody>
+      </table></Caja>}
     {x.implicaciones?.length > 0 && <Caja titulo="Implicaciones">
       <table style={{ width:"100%", borderCollapse:"collapse", border:`1px solid ${DESIGN.border}` }}>
         <thead><tr>{["Área", "Detalle", "Severidad"].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>

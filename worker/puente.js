@@ -31,18 +31,31 @@ const MAX_FILAS = 200, MAX_CELDA = 1500, MAX_JSON = 250000, TIEMPO_MS = 25000;
 const { api } = require('./comun.js');
 const log = (m) => { const l = `${new Date().toISOString()} ${m}`; console.log(l); try { fs.appendFileSync(LOG, l + '\n'); } catch { /* sin log */ } };
 
-// ── Bases a las que el puente puede ir, por ambiente y cliente ──────────────
+const VE_TODOS = ['BEVAL', 'FEBECA', 'SILLACA'];
+// ── Bases a las que el puente puede ir, por país, ambiente y cliente ──────────────
 // rol: eflow = núcleo del WMS · eintegra = tablas de interfaz del cliente · wmh = Torre de Control
 const BASES = [
-  { ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EFLOW_OLO',        rol: 'eflow',    clientes: ['EPA', 'COFERSA', 'MAYOREO'] },
-  { ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EINTEGRA_EPA',     rol: 'eintegra', clientes: ['EPA'] },
-  { ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EINTEGRA_COFERSA', rol: 'eintegra', clientes: ['COFERSA'] },
-  { ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EINTEGRA_MAYOREO', rol: 'eintegra', clientes: ['MAYOREO'] },
-  { ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EFLOW_WMH',        rol: 'wmh',      clientes: ['COFERSA', 'EPA', 'MAYOREO'] },
-  { ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EFLOW_HISTORY',    rol: 'historia', clientes: ['EPA', 'COFERSA', 'MAYOREO'] },
-  { ambiente: 'QA',   instancia: 'eflow-qa-cr',   base: 'QA_SAP_EFLOW',     rol: 'eintegra', clientes: ['EPA'] },
-  { ambiente: 'QA',   instancia: 'eflow-qa-cr',   base: 'QA_MAYOREO_EFLOW', rol: 'eintegra', clientes: ['MAYOREO'] },
-  { ambiente: 'QA',   instancia: 'eflow-qa-cr',   base: 'EFLOW_WMH',        rol: 'wmh',      clientes: ['COFERSA', 'EPA', 'MAYOREO'] },
+  { pais: 'CR', ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EFLOW_OLO',        rol: 'eflow',    clientes: ['EPA', 'COFERSA', 'MAYOREO'] },
+  { pais: 'CR', ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EINTEGRA_EPA',     rol: 'eintegra', clientes: ['EPA'] },
+  { pais: 'CR', ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EINTEGRA_COFERSA', rol: 'eintegra', clientes: ['COFERSA'] },
+  { pais: 'CR', ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EINTEGRA_MAYOREO', rol: 'eintegra', clientes: ['MAYOREO'] },
+  { pais: 'CR', ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EFLOW_WMH',        rol: 'wmh',      clientes: ['COFERSA', 'EPA', 'MAYOREO'] },
+  { pais: 'CR', ambiente: 'PROD', instancia: 'eflow-prod-cr', base: 'EFLOW_HISTORY',    rol: 'historia', clientes: ['EPA', 'COFERSA', 'MAYOREO'] },
+  { pais: 'CR', ambiente: 'QA',   instancia: 'eflow-qa-cr',   base: 'QA_SAP_EFLOW',     rol: 'eintegra', clientes: ['EPA'] },
+  { pais: 'CR', ambiente: 'QA',   instancia: 'eflow-qa-cr',   base: 'QA_MAYOREO_EFLOW', rol: 'eintegra', clientes: ['MAYOREO'] },
+  { pais: 'CR', ambiente: 'QA',   instancia: 'eflow-qa-cr',   base: 'EFLOW_WMH',        rol: 'wmh',      clientes: ['COFERSA', 'EPA', 'MAYOREO'] },
+  // Venezuela (Beval, Febeca, Sillaca): en QA el usuario de integración no tiene acceso a los núcleos de eFlow
+  { pais: 'VE', ambiente: 'PROD', instancia: 'eflow-prod-ve', base: 'EFLOW_BEVAL', rol: 'eflow', clientes: ['BEVAL'] },
+  { pais: 'VE', ambiente: 'PROD', instancia: 'eflow-prod-ve', base: 'EFLOW_FEBECA', rol: 'eflow', clientes: ['FEBECA'] },
+  { pais: 'VE', ambiente: 'PROD', instancia: 'eflow-prod-ve', base: 'EFLOW_SILLACA', rol: 'eflow', clientes: ['SILLACA'] },
+  { pais: 'VE', ambiente: 'PROD', instancia: 'eflow-prod-ve', base: 'EINTEGRA_CONFIG_MAYOREO', rol: 'eintegra', clientes: VE_TODOS },
+  { pais: 'VE', ambiente: 'PROD', instancia: 'eflow-prod-ve', base: 'WMH', rol: 'wmh', clientes: VE_TODOS },
+  { pais: 'VE', ambiente: 'PROD', instancia: 'eflow-prod-ve', base: 'WMS_WAREHOUSE', rol: 'otro', clientes: VE_TODOS },
+  { pais: 'VE', ambiente: 'PROD', instancia: 'eflow-prod-ve', base: 'EFLOW_HISTORY', rol: 'historia', clientes: VE_TODOS },
+  { pais: 'VE', ambiente: 'QA', instancia: 'eflow-qa-ve', base: 'EINTEGRA_EPA', rol: 'eintegra', clientes: VE_TODOS },
+  { pais: 'VE', ambiente: 'QA', instancia: 'eflow-qa-ve', base: 'WMH', rol: 'wmh', clientes: VE_TODOS },
+  { pais: 'VE', ambiente: 'QA', instancia: 'eflow-qa-ve', base: 'WMS_WAREHOUSE', rol: 'otro', clientes: VE_TODOS },
+  { pais: 'VE', ambiente: 'QA', instancia: 'eflow-qa-ve', base: 'EFLOW_HISTORY', rol: 'historia', clientes: VE_TODOS },
 ];
 const baseDe = (instancia, base) => BASES.find(b => b.instancia === instancia && b.base.toUpperCase() === String(base).toUpperCase());
 
@@ -115,8 +128,8 @@ async function rastrearDocumento(p) {
   const doc = String(p.documento || '').trim();
   if (!doc || doc.length > 60) throw new Error('falta el número de documento (o es demasiado largo)');
   const tipo = CLAVES[p.tipo] ? p.tipo : 'cualquiera', claves = new Set(CLAVES[tipo]);
-  const ambiente = String(p.ambiente || 'ambos').toUpperCase(), cliente = p.cliente ? String(p.cliente).toUpperCase() : null;
-  const bases = BASES.filter(b => (ambiente === 'AMBOS' || b.ambiente === ambiente) && (!cliente || b.clientes.includes(cliente)) && (p.incluir_historia || b.rol !== 'historia'));
+  const ambiente = String(p.ambiente || 'ambos').toUpperCase(), cliente = p.cliente ? String(p.cliente).toUpperCase() : null, pais = String(p.pais || 'CR').toUpperCase();   // Costa Rica si no se indica
+  const bases = BASES.filter(b => b.pais === pais && (ambiente === 'AMBOS' || b.ambiente === ambiente) && (!cliente || b.clientes.includes(cliente)) && (p.incluir_historia || b.rol !== 'historia'));
   const out = await enParalelo(bases, bases.length, async (b) => {
     const r = { ambiente: b.ambiente, instancia: b.instancia, base: b.base, rol: b.rol, encontrado_en: [], buscado_en: 0 };
     try {
@@ -149,8 +162,8 @@ async function erroresRecientes(p) {
   const horas = Math.min(Math.max(Number(p.horas) || 24, 1), 24 * 14);
   const hasta = p.hasta && !isNaN(Date.parse(p.hasta)) ? new Date(p.hasta) : new Date();
   const desde = new Date(hasta.getTime() - horas * 3600000), texto = p.texto ? String(p.texto).slice(0, 60) : null;
-  const ambiente = String(p.ambiente || 'ambos').toUpperCase(), cliente = p.cliente ? String(p.cliente).toUpperCase() : null;
-  const bases = BASES.filter(b => (ambiente === 'AMBOS' || b.ambiente === ambiente) && (!cliente || b.clientes.includes(cliente)) && b.rol !== 'historia');
+  const ambiente = String(p.ambiente || 'ambos').toUpperCase(), cliente = p.cliente ? String(p.cliente).toUpperCase() : null, pais = String(p.pais || 'CR').toUpperCase();   // Costa Rica si no se indica
+  const bases = BASES.filter(b => b.pais === pais && (ambiente === 'AMBOS' || b.ambiente === ambiente) && (!cliente || b.clientes.includes(cliente)) && b.rol !== 'historia');
   const prm = { desde: desde.toISOString().slice(0, 19), hasta: hasta.toISOString().slice(0, 19), ...(texto ? { txt: `%${texto}%` } : {}) };
   const out = await enParalelo(bases, bases.length, async (b) => {
     const r = { ambiente: b.ambiente, base: b.base, rol: b.rol, fuentes: [] };
@@ -205,7 +218,7 @@ async function consultaSql(p) {
 }
 
 const PLANTILLAS = { rastrear_documento: rastrearDocumento, errores_recientes: erroresRecientes, consulta_sql: consultaSql,
-  bases: async () => ({ bases: BASES.map(({ ambiente, instancia, base, rol, clientes }) => ({ ambiente, instancia, base, rol, clientes })) }) };
+  bases: async () => ({ bases: BASES.map(({ pais, ambiente, instancia, base, rol, clientes }) => ({ pais, ambiente, instancia, base, rol, clientes })) }) };
 
 // ── Ciclo: toma pendientes, ejecuta, devuelve ───────────────────────────────
 async function atender(c) {

@@ -12,6 +12,7 @@ import { admin, json, usuarioDe, exigir, nombreDe, ErrorHttp } from "../_shared/
 import { bpa, esDocBpa, TIPOS_BPA } from "../_shared/bpa.ts";
 import { modeloAsesor, puedeGastar, registrarUso, responder, mensajeErrorOpenAI, textoSalida, sumar, type Consumo } from "../_shared/ia.ts";
 import { validarInterfaz } from "./interfaces.ts";
+import { normalizarFichaCambios, instruccionesFichaCambios, HERRAMIENTAS_BD_CAMBIOS, INSTRUCCIONES_SOLICITUD, ESQUEMA_SOLICITUD, conversacionParaSolicitud } from "./cambios.ts";
 import { INSTRUCCIONES_PRUEBAS, HERRAMIENTAS_PRUEBAS, ESQUEMA_PRUEBAS, ejecutarPruebas, textoConsultaPruebas, normalizarFicha, instruccionesFicha } from "./pruebas.ts";
 
 const MAX_VUELTAS = 14;
@@ -74,7 +75,7 @@ const HERRAMIENTAS = [
 
 const ESQUEMA = {
   type: "object", additionalProperties: false,
-  required: ["reformulacion", "veredicto", "resumen", "analisis", "implicaciones", "afecta", "solicitudes_relacionadas", "recomendacion", "preguntas_abiertas", "fuentes", "consultas_previas"],
+  required: ["reformulacion", "veredicto", "resumen", "analisis", "implicaciones", "afecta", "solicitudes_relacionadas", "por_ambiente", "recomendacion", "preguntas_abiertas", "fuentes", "consultas_previas"],
   properties: {
     reformulacion: { type: "string" },
     veredicto: { type: "string", enum: ["viable", "viable_con_riesgos", "no_recomendable", "falta_informacion"] },
@@ -86,6 +87,10 @@ const ESQUEMA = {
       properties: { tablas: { type: "array", items: { type: "string" } }, pantallas: { type: "array", items: { type: "string" } }, procesos: { type: "array", items: { type: "string" } }, clientes: { type: "array", items: { type: "string" } } } },
     solicitudes_relacionadas: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "titulo", "relacion"],
       properties: { id: { type: "string" }, titulo: { type: "string" }, relacion: { type: "string" } } } },
+    por_ambiente: { type: "array", description: "Cómo afecta el cambio en cada país de la ficha y en cada ambiente (QA y PROD); vacío si no hay ficha de países",
+      items: { type: "object", additionalProperties: false, required: ["pais", "ambiente", "impacto", "evidencia", "verificado"],
+        properties: { pais: { type: "string" }, ambiente: { type: "string", enum: ["QA", "PROD"] }, impacto: { type: "string" },
+          evidencia: { type: "string", description: "Base, tabla, columna y valor consultados (o por qué no se pudo)" }, verificado: { type: "boolean" } } } },
     recomendacion: { type: "string" },
     preguntas_abiertas: { type: "array", items: { type: "string" } },
     fuentes: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "titulo"], properties: { id: { type: "string" }, titulo: { type: "string" } } } },
@@ -114,10 +119,12 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   try {
     const u = await usuarioDe(req);
-    const { pregunta, contexto, historial, conversacion: convPedida, adjuntos, adjuntos_meta, modo: modoPedido, ficha: fichaPedida } = await req.json();
+    const { pregunta, contexto, historial, conversacion: convPedida, adjuntos, adjuntos_meta, modo: modoPedido, ficha: fichaPedida, accion } = await req.json();
     // Dos vistas del mismo asesor: «cambios» (¿se puede hacer este cambio?) y «pruebas» (¿llegó lo que envié? ¿qué falló?)
     const modo = modoPedido === "pruebas" ? "pruebas" : "cambios", pruebas = modo === "pruebas";
-    const ficha = pruebas ? normalizarFicha(fichaPedida) : null;   // «Iniciar prueba»: tipo, cliente y objetivo
+    // ficha del inicio: pruebas → tipo, cliente y objetivo · cambios → países que afecta la solicitud
+    const ficha = pruebas ? normalizarFicha(fichaPedida) : null, fichaC = pruebas ? null : normalizarFichaCambios(fichaPedida);
+    if (accion === "generar_solicitud") return await generarSolicitud(u, historial, fichaC, conversacion0(convPedida));
     exigir(u, pruebas ? "asesor.pruebas" : "asesor.cambios");
     if (!pregunta || typeof pregunta !== "string") return json({ error: "Falta la pregunta." }, 400);
     const conversacion = typeof convPedida === "string" ? convPedida.slice(0, 64) : null;
@@ -127,8 +134,8 @@ Deno.serve(async (req) => {
 
     const instrucciones = pruebas ? `${INSTRUCCIONES_PRUEBAS}
 
-También tienes las herramientas de conocimiento del asesor: buscar_conocimiento (incluye conocimiento abstracto: correos, chats y capturas del equipo; solicitudes de cambio a ePRAC; manuales; procesos; especificaciones de interfaces y Excel cargados), consultas_anteriores, ver_consulta, leer_documento, ver_tabla (estructura real de cada tabla), listar_solicitudes, ver_solicitud y validar_interfaz (especificación de cada interfaz y validación de un registro contra QA y PROD). Cita en «fuentes» los documentos que usaste.${ficha ? instruccionesFicha(ficha) : ""}` : INSTRUCCIONES;
-    const herramientas = pruebas ? [...HERRAMIENTAS, ...HERRAMIENTAS_PRUEBAS] : HERRAMIENTAS;
+También tienes las herramientas de conocimiento del asesor: buscar_conocimiento (incluye conocimiento abstracto: correos, chats y capturas del equipo; solicitudes de cambio a ePRAC; manuales; procesos; especificaciones de interfaces y Excel cargados), consultas_anteriores, ver_consulta, leer_documento, ver_tabla (estructura real de cada tabla), listar_solicitudes, ver_solicitud y validar_interfaz (especificación de cada interfaz y validación de un registro contra QA y PROD). Cita en «fuentes» los documentos que usaste.${ficha ? instruccionesFicha(ficha) : ""}` : `${INSTRUCCIONES}${fichaC ? instruccionesFichaCambios(fichaC) : ""}`;
+    const herramientas = pruebas ? [...HERRAMIENTAS, ...HERRAMIENTAS_PRUEBAS] : fichaC ? [...HERRAMIENTAS, ...HERRAMIENTAS_BD_CAMBIOS] : HERRAMIENTAS;
     const vueltas = pruebas ? MAX_VUELTAS + 4 : MAX_VUELTAS;
 
     const registro: { herramienta: string; args: unknown }[] = [];
@@ -144,7 +151,7 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
         const { data } = await admin.from("asesor_consultas").select("id,pregunta,respuesta,created_at").eq("id", Number(a.id)).maybeSingle();
         if (!data) return { error: "No existe esa consulta (pudo haberse eliminado)." };
         const r = (data.respuesta ?? {}) as Record<string, unknown>;
-        return { id: data.id, fecha: data.created_at, pregunta: data.pregunta, veredicto: r.veredicto, resumen: r.resumen, analisis: String(r.analisis ?? "").slice(0, 6000), implicaciones: r.implicaciones, afecta: r.afecta, solicitudes_relacionadas: r.solicitudes_relacionadas, recomendacion: r.recomendacion, preguntas_abiertas: r.preguntas_abiertas };
+        return { id: data.id, fecha: data.created_at, pregunta: data.pregunta, veredicto: r.veredicto, resumen: r.resumen, analisis: String(r.analisis ?? "").slice(0, 6000), implicaciones: r.implicaciones, por_ambiente: r.por_ambiente, afecta: r.afecta, solicitudes_relacionadas: r.solicitudes_relacionadas, recomendacion: r.recomendacion, preguntas_abiertas: r.preguntas_abiertas };
       }
       if (nombre === "leer_documento") {
         if (esDocBpa(String(a.id))) return await bpa("documento", { id: a.id, desde: a.desde ?? 0 });
@@ -154,7 +161,7 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
         return { ...data, texto: t.slice(desde, hasta), total_caracteres: t.length, siguiente: hasta < t.length ? hasta : null };
       }
       if (nombre === "validar_interfaz") return await validarInterfaz(admin, a);
-      if (pruebas) { const r = await ejecutarPruebas(admin, nombre, a, conversacion, u.id); if (r) return r; }
+      if (pruebas || fichaC) { const r = await ejecutarPruebas(admin, nombre, a, conversacion, u.id); if (r) return r; }
       if (nombre === "ver_tabla") return await bpa("tabla", { nombre: a.nombre });
       if (nombre === "listar_solicitudes") {
         let q = admin.from("solicitudes_cambio").select("id,titulo,modulo,fecha,estado,verificado,proforma,numero_eprac,origen,compania,prioridad,relacion").order("fecha", { ascending: false }).limit(60);
@@ -221,7 +228,7 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
       }));
     }
     if (!final) final = { veredicto: "falta_informacion", resumen: "El análisis no terminó dentro del límite de consultas; intenta con una pregunta más concreta." };
-    if (pruebas && final && typeof final === "object") { (final as Record<string, unknown>).modo = "pruebas"; if (ficha) (final as Record<string, unknown>).ficha = ficha; }
+    if (final && typeof final === "object") { const f = final as Record<string, unknown>; if (pruebas) f.modo = "pruebas"; if (ficha || fichaC) f.ficha = ficha ?? fichaC; }
 
     const duracion = Date.now() - t0;
     const adj = Array.isArray(adjuntos_meta) ? adjuntos_meta.slice(0, 20) : [];
@@ -241,6 +248,32 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
   }
 });
 
+const conversacion0 = (c: unknown) => typeof c === "string" ? c.slice(0, 64) : null;
+
+// «Generar solicitud»: redacta los campos del machote de ePRAC con la conversación; la web arma el Word
+// deno-lint-ignore no-explicit-any
+async function generarSolicitud(u: any, historial: unknown, ficha: { paises: string[] } | null, conversacion: string | null) {
+  exigir(u, "asesor.cambios");
+  const turnos = Array.isArray(historial) ? historial.filter(h => h?.respuesta) : [];
+  if (!turnos.length) return json({ error: "Todavía no hay respuestas del asesor en esta conversación para armar la solicitud." }, 400);
+  const presupuesto = await puedeGastar(u.id);
+  if (!presupuesto.ok) return json({ error: presupuesto.motivo }, 402);
+  const MODELO = await modeloAsesor(), t0 = Date.now();
+  const cuerpo: Record<string, unknown> = { model: MODELO, instructions: INSTRUCCIONES_SOLICITUD,
+    input: [{ role: "user", content: `${ficha ? `Países que afecta: ${ficha.paises.join(", ")}\n\n` : ""}Conversación con el asesor de cambios:\n\n${conversacionParaSolicitud(turnos)}` }],
+    text: { format: { type: "json_schema", name: "solicitud_cambio", schema: ESQUEMA_SOLICITUD, strict: true } } };
+  if (/^(gpt-5|o\d)/.test(MODELO)) cuerpo.reasoning = { effort: "low" };
+  const { ok, status, b } = await responder(cuerpo);
+  const consumo: Consumo = { entrada: 0, cache: 0, salida: 0 };
+  if (ok) sumar(consumo, b.usage);
+  await registrarUso({ funcion: "asesor_solicitud", modelo: MODELO, userId: u.id, usuario: nombreDe(u), conversacion, consumo, duracionMs: Date.now() - t0,
+    ...(ok ? {} : { estado: "error", detalle: { error: b?.error?.message ?? status } }) });
+  if (!ok) return json({ error: mensajeErrorOpenAI(status, b) }, 502);
+  let solicitud;
+  try { solicitud = JSON.parse(textoSalida(b)); } catch { return json({ error: "No se pudo leer la solicitud que redactó el modelo; intenta de nuevo." }, 502); }
+  return json({ solicitud, solicitante: nombreDe(u), fecha: new Date().toLocaleDateString("es-CR", { timeZone: "America/Costa_Rica", day: "2-digit", month: "2-digit", year: "numeric" }) });
+}
+
 // Una consulta como documento de la base de conocimiento (tipo «consulta»): así el asesor
 // y el agente de voz la encuentran después. asesor/ingestar.mjs la regenera igual.
 // deno-lint-ignore no-explicit-any
@@ -252,6 +285,7 @@ function docConsulta(c: any) {
     Array.isArray(c.adjuntos) && c.adjuntos.length && `Adjuntos: ${c.adjuntos.map((x: { nombre?: string; tipo?: string; destino?: string }) => `${x.nombre} (${x.tipo}, guardado en ${x.destino === "oficial" ? "Documentación oficial ePRAC" : "Conocimiento abstracto"})`).join(" · ")}`,
     `Veredicto: ${r.veredicto ?? "—"}`, r.resumen && `Resumen: ${r.resumen}`, r.recomendacion && `Recomendación: ${r.recomendacion}`,
     Array.isArray(r.implicaciones) && r.implicaciones.length && `Implicaciones: ${r.implicaciones.map((i: { area?: string; detalle?: string; severidad?: string }) => `${i.area}: ${i.detalle} (${i.severidad})`).join(" · ")}`,
+    Array.isArray(r.por_ambiente) && r.por_ambiente.length && `QA vs. producción: ${r.por_ambiente.map((x: { pais?: string; ambiente?: string; impacto?: string; verificado?: boolean }) => `${x.pais} ${x.ambiente}: ${x.impacto}${x.verificado ? "" : " (no verificado)"}`).join(" · ")}`,
     `Afecta · tablas: ${lista(a.tablas) || "—"} · pantallas: ${lista(a.pantallas) || "—"} · procesos: ${lista(a.procesos) || "—"} · clientes: ${lista(a.clientes) || "—"}`,
     Array.isArray(r.solicitudes_relacionadas) && r.solicitudes_relacionadas.length && `Solicitudes relacionadas: ${r.solicitudes_relacionadas.map((s: { titulo?: string; relacion?: string }) => `${s.titulo} (${s.relacion})`).join(" · ")}`,
     Array.isArray(r.preguntas_abiertas) && r.preguntas_abiertas.length && `Preguntas abiertas: ${r.preguntas_abiertas.join(" · ")}`,

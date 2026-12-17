@@ -142,7 +142,7 @@ async function pedir(supa: any, plantilla: string, parametros: Record<string, un
 export async function ejecutarPruebas(supa: any, nombre: string, a: Record<string, unknown>, conversacion: string | null, usuario: string | null = null) {
   if (nombre === "estado_puente") {
     const p = await puente(supa);
-    return { ...p, bases: p.vivo ? "PROD: EFLOW_OLO, EINTEGRA_EPA, EINTEGRA_COFERSA, EINTEGRA_MAYOREO, EFLOW_WMH, EFLOW_HISTORY · QA: QA_SAP_EFLOW, QA_MAYOREO_EFLOW, EFLOW_WMH" : null };
+    return { ...p, bases: p.vivo ? "Costa Rica · PROD (eflow-prod-cr): EFLOW_OLO, EINTEGRA_EPA, EINTEGRA_COFERSA, EINTEGRA_MAYOREO, EFLOW_WMH, EFLOW_HISTORY · QA (eflow-qa-cr): QA_SAP_EFLOW, QA_MAYOREO_EFLOW, EFLOW_WMH. Venezuela · PROD (eflow-prod-ve): EFLOW_BEVAL, EFLOW_FEBECA, EFLOW_SILLACA, EINTEGRA_CONFIG_MAYOREO, WMH, WMS_WAREHOUSE, EFLOW_HISTORY · QA (eflow-qa-ve): EINTEGRA_EPA, WMH, WMS_WAREHOUSE, EFLOW_HISTORY" : null };
   }
   if (nombre === "rastrear_documento") return await pedir(supa, "rastrear_documento", a, conversacion, usuario);
   if (nombre === "errores_recientes") return await pedir(supa, "errores_recientes", a, conversacion, usuario);
