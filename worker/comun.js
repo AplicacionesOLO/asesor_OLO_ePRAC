@@ -19,7 +19,9 @@ const H = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.
 async function api(metodo, ruta, cuerpo, prefer = 'return=representation') {
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${ruta}`, { method: metodo, headers: { ...H, Prefer: prefer }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
   if (!r.ok) throw new Error(`Supabase ${metodo} ${ruta.split('?')[0]}: ${r.status} ${(await r.text()).slice(0, 200)}`);
-  return r.status === 204 || prefer === 'return=minimal' ? null : r.json();
+  if (r.status === 204 || prefer === 'return=minimal') return null;
+  const texto = await r.text();               // PostgREST puede responder sin cuerpo (p. ej. upsert con resolution=…)
+  return texto ? JSON.parse(texto) : null;
 }
 
 /** API de conocimiento del BPA (solo lectura) */
