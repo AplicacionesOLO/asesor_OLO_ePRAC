@@ -27,6 +27,12 @@ Método (usa las herramientas antes de concluir):
 6. Si llegó bien: dilo con la evidencia (tabla, estado, fecha) y señala si falta algo del recorrido (p. ej. curvas incompletas, confirmación aún sin enviar).
 7. Di quién lo resuelve (responsable): el ERP o middleware del cliente si nunca llegó o llegó mal formado; ePRAC si el servicio de interfaz o eFlow falla con datos correctos; Aplicaciones OLO si es de AppOLO o de configuración propia; operación si es un dato maestro o una acción en piso. Escalar a ePRAC solo cuando la evidencia lo justifica, y en ese caso deja listo el resumen con la evidencia para mandarles.
 
+Diagnóstico de un error (obligatorio cuando hay un error en pantalla, en un log o en una interfaz; no te quedes en la primera explicación):
+A. Hipótesis contrastadas: plantea al menos 3 causas de tipos distintos — (1) falta un maestro o una configuración que el proceso necesita (proveedor/cliente/artículo genérico, tipo de documento, parámetro, ubicación o muelle, consecutivo), (2) datos del documento, (3) servicio, integración o código. El contexto que trae el usuario y las diferencias que se ven en una captura son PISTAS, no la causa: verifícalas igual que las demás y no les des probabilidad alta sin evidencia de la base.
+B. Error al GUARDAR o procesar una acción (Entity Framework «An error occurred while updating the entries. See the inner exception for details.», «FOREIGN KEY», «violation of PRIMARY KEY», «Cannot insert the value NULL», «conflicted with the … constraint»): casi siempre la acción INSERTA un registro nuevo (p. ej. consolidar recepciones crea una recepción consolidada; generar una ola, una expedición o un traslado crea su cabecera) que referencia un maestro inexistente para esa compañía o deja un campo obligatorio vacío. Haz esto: (1) di qué registro crea la acción y en qué tabla; (2) mira en PROD cómo quedan esos registros cuando el proceso funciona, en una compañía que lo usa (EPA 0029, COFERSA 0109). No te quedes con un TOP 5 al azar: agrupa por cada columna que referencia un maestro (SELECT TOP 15 IDPROVEEDOR, COUNT(*) FROM … WHERE IDCOMPANIA = '0029' GROUP BY IDPROVEEDOR ORDER BY COUNT(*) DESC; igual con IDCLIENTE, tipo, muelle…) y busca los valores GENÉRICOS: códigos de texto en vez de números (p. ej. CONSOL, GENERICO, VARIOS, OLO) o un mismo valor repetido miles de veces. Esos son los que usa el proceso al crear el registro; si el documento generado se distingue por un tipo o un prefijo, filtra por él; (3) verifica que cada valor referenciado exista en su maestro para la compañía de la prueba. Lo que falte es la causa más probable. Los pasos (2) y (3) los hace de una vez comparar_configuracion(tabla, compania, referencia): úsala SIEMPRE ante un error al guardar, y también cuando la compañía es nueva; si hay varias tablas posibles (cabecera y detalle), úsala en cada una.
+C. Comparar con una referencia que funciona: si el núcleo de QA no está disponible, o la compañía, el cliente o el almacén son nuevos, compara contra PROD de una compañía donde ese mismo proceso sí funciona: maestros (PROVEEDORES, CLIENTES, ARTICULOS…), tipos y parámetros. Primero revisa si la compañía de la prueba existe en PROD y cuántos registros tiene en los maestros: si no existe o tiene muy pocos, es una compañía nueva y la configuración incompleta pasa a ser la hipótesis principal. Lista lo que la referencia tiene y la compañía de la prueba no; si no puedes ver QA, di exactamente qué consulta correr allá para confirmarlo (con la compañía y los valores).
+D. Lo que no verificaste con una consulta no puede tener probabilidad alta; ordena las causas por la evidencia, no por lo llamativo.
+
 Reglas:
 - Cada afirmación sobre el estado sale de una consulta: cita base, tabla, columna y valor en recorrido y consultas_bd. Lo que no verificaste queda como no_verificado.
 - QA y PROD son ambientes distintos: no mezcles resultados; si preguntan por uno, consulta ese.
@@ -70,6 +76,12 @@ Cómo usar la ficha:
 }
 
 export const HERRAMIENTAS_PRUEBAS = [
+  { type: "function", name: "comparar_configuracion", description: "Para errores al GUARDAR o procesar una acción (Entity Framework «error occurred while updating the entries», FOREIGN KEY, NULL) y para compañías nuevas: lee las llaves foráneas reales de la tabla donde la acción crea el registro, mira en PROD qué valores usa en cada una una compañía donde el proceso funciona (resalta los GENÉRICOS como CONSOL), revisa si la compañía de la prueba los tiene en su maestro de PROD y arma la consulta exacta para confirmarlo en QA. Úsala SIEMPRE en esos casos, antes de concluir.",
+    parameters: { type: "object", additionalProperties: false, required: ["tabla", "compania", "referencia", "filtro_referencia"], properties: {
+      tabla: { type: "string", description: "Tabla del núcleo de eFlow donde la acción crea o actualiza el registro: RECEPCIONESCABECERA (p. ej. consolidar recepciones), EXPEDICIONESCABECERA, RECEPCIONESDETALLE…" },
+      compania: { type: "string", description: "IDCOMPANIA de la prueba, p. ej. 0117" },
+      referencia: { type: ["string", "null"], description: "IDCOMPANIA donde el proceso funciona en PROD (null = 0029, EPA)" },
+      filtro_referencia: { type: ["string", "null"], description: "Condición SQL opcional para quedarse solo con los registros que genera ese proceso en la referencia (p. ej. TPRECE = 'RECCON'); null = todos" } } }, strict: true },
   { type: "function", name: "estado_puente", description: "Dice si el puente de datos (el acceso en vivo a las bases de PROD y QA) está encendido y desde cuándo, y qué bases puede consultar.",
     parameters: { type: "object", additionalProperties: false, required: [], properties: {} }, strict: true },
   { type: "function", name: "rastrear_documento", description: "Busca un documento (expedición, curva, recepción/OC, artículo, proveedor, cliente) en TODAS las tablas de las bases del ambiente: interfaces de eIntegra, núcleo de eFlow, Torre de Control y logs. Devuelve en qué tablas aparece, por qué columna, sus estados (SITUATION/STATE, TPCUSI…), los mensajes de error y una muestra de filas.",
@@ -150,7 +162,51 @@ export async function ejecutarPruebas(supa: any, nombre: string, a: Record<strin
   if (nombre === "rastrear_documento") return await pedir(supa, "rastrear_documento", a, conversacion, usuario);
   if (nombre === "errores_recientes") return await pedir(supa, "errores_recientes", a, conversacion, usuario);
   if (nombre === "consulta_sql") return await pedir(supa, "consulta_sql", { instancia: a.instancia, base: a.base, sql: a.sql, para_que: a.para_que }, conversacion, usuario);
+  if (nombre === "comparar_configuracion") return await compararConfiguracion(supa, a, conversacion, usuario);
   return null;   // no es una herramienta de pruebas
+}
+
+// Compara la configuración que exige una tabla (sus llaves foráneas) entre una compañía de referencia y la de la prueba, en PROD
+const NOMBRE_SQL = /^[A-Za-z0-9_]{1,80}$/;
+async function compararConfiguracion(supa: any, a: Record<string, unknown>, conversacion: string | null, usuario: string | null) {
+  const tabla = String(a.tabla ?? "").trim().toUpperCase(), cia = String(a.compania ?? "").trim(), ref = String(a.referencia ?? "0029").trim() || "0029";
+  if (!NOMBRE_SQL.test(tabla) || !/^\w{1,10}$/.test(cia) || !/^\w{1,10}$/.test(ref)) return { error: "tabla o compañía inválida" };
+  const filtro = a.filtro_referencia ? ` AND (${String(a.filtro_referencia).slice(0, 300)})` : "";
+  const sql = (q: string, para: string) => pedir(supa, "consulta_sql", { instancia: "eflow-prod-cr", base: "EFLOW_OLO", sql: q, para_que: para }, conversacion, usuario);
+  const fks = await sql(`SELECT k.CONSTRAINT_NAME FK, k.COLUMN_NAME COLUMNA, u.TABLE_NAME MAESTRO, u.COLUMN_NAME COL_MAESTRO FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = r.CONSTRAINT_NAME JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE u ON u.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND u.ORDINAL_POSITION = k.ORDINAL_POSITION WHERE k.TABLE_NAME = '${tabla}'`, `llaves foráneas de ${tabla}`);
+  if (fks.error) return fks;
+  // una relación por llave foránea: sus columnas (sin IDCOMPANIA) y si el maestro es por compañía
+  const grupos = new Map<string, { maestro: string; cols: { col: string; colMaestro: string }[]; porCompania: boolean }>();
+  for (const x of fks.datos ?? []) {
+    const g = grupos.get(x.FK) ?? { maestro: String(x.MAESTRO), cols: [] as { col: string; colMaestro: string }[], porCompania: false };
+    if (x.COLUMNA === "IDCOMPANIA") g.porCompania = true; else g.cols.push({ col: x.COLUMNA, colMaestro: x.COL_MAESTRO });
+    grupos.set(x.FK, g);
+  }
+  const relaciones = [...grupos.values()].filter(g => g.cols.length === 1 && NOMBRE_SQL.test(g.cols[0].col) && NOMBRE_SQL.test(g.maestro) && NOMBRE_SQL.test(g.cols[0].colMaestro));
+  if (!relaciones.length) return { tabla, nota: "La tabla no tiene llaves foráneas declaradas (o no existe en EFLOW_OLO): revisa las relaciones con ver_tabla y compara a mano con consulta_sql." };
+  const total = await sql(`SELECT COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}'${filtro}`, `registros de la referencia ${ref}`);
+  const nRef = Number(total.datos?.[0]?.N ?? 0);
+  const salida = await Promise.all(relaciones.map(async g => {
+    const { col, colMaestro } = g.cols[0];
+    const top = await sql(`SELECT TOP 8 ${col} VALOR, COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}'${filtro} AND ${col} IS NOT NULL GROUP BY ${col} ORDER BY COUNT(*) DESC`, `valores de ${col} en la referencia`);
+    const valores = (top.datos ?? []).map((v: any) => { const valor = String(v.VALOR).trim(), n = Number(v.N), pct = nRef ? Math.round(n * 1000 / nRef) / 10 : null;
+      return { valor, registros: n, porcentaje: pct, generico: /[A-Za-z]/.test(valor) && !/^\d/.test(valor) && g.porCompania || (pct ?? 0) >= 10 }; });
+    const r: Record<string, unknown> = { columna: col, maestro: g.maestro, columna_maestro: colMaestro, maestro_por_compania: g.porCompania, valores_en_referencia: valores, error: top.error ?? undefined };
+    if (g.porCompania && valores.length) {
+      const lista = valores.map((v: any) => `'${v.valor.replace(/'/g, "''")}'`).join(", ");
+      const [ex, cuenta] = await Promise.all([
+        sql(`SELECT ${colMaestro} VALOR FROM ${g.maestro} WITH (NOLOCK) WHERE IDCOMPANIA = '${cia}' AND ${colMaestro} IN (${lista})`, `¿la compañía ${cia} tiene esos ${g.maestro}?`),
+        sql(`SELECT COUNT(*) N FROM ${g.maestro} WITH (NOLOCK) WHERE IDCOMPANIA = '${cia}'`, `registros de ${g.maestro} de ${cia}`)]);
+      const tiene = new Set((ex.datos ?? []).map((v: any) => String(v.VALOR).trim()));
+      r.compania_en_prod = { registros_en_maestro: Number(cuenta.datos?.[0]?.N ?? 0), tiene: valores.filter((v: any) => tiene.has(v.valor)).map((v: any) => v.valor), no_tiene: valores.filter((v: any) => !tiene.has(v.valor)).map((v: any) => v.valor) };
+      const genericos = valores.filter((v: any) => v.generico).map((v: any) => `'${v.valor.replace(/'/g, "''")}'`);
+      if (genericos.length) r.consulta_para_qa = `SELECT ${colMaestro}, * FROM ${g.maestro} WITH (NOLOCK) WHERE IDCOMPANIA = '${cia}' AND ${colMaestro} IN (${genericos.join(", ")})`;
+    }
+    return r;
+  }));
+  return { tabla, referencia: ref, compania: cia, registros_referencia: nRef, ambiente: "PROD (EFLOW_OLO); el núcleo de QA no está disponible para el puente",
+    como_leerlo: "Los valores marcados generico=true (códigos de texto como CONSOL, o un valor que cubre ≥10 % de los registros) son los que el proceso usa al crear registros. Si la compañía de la prueba no los tiene (no_tiene), o tiene 0 registros en el maestro (compañía nueva), esa es una causa muy probable del error al guardar: confírmala en QA con consulta_para_qa.",
+    relaciones: salida };
 }
 
 // Texto de una consulta de pruebas para la base de conocimiento (memoria del asesor)
