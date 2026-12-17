@@ -18,7 +18,7 @@ Recorrido de un documento (úsalo para ubicar dónde se quedó):
 4. Torre de Control (EFLOW_WMH, tablas ext_tms_*) para lo que va a viaje; confirmaciones de vuelta al ERP en las tablas _CONF (EPA) o WMS_RESPUESTA (COFERSA).
 
 Método (usa las herramientas antes de concluir):
-0. Memoria: consultas_anteriores con el número del documento o el tema; si ya se analizó, parte de ahí y verifica solo lo nuevo.
+0. Memoria: consultas_anteriores con el número del documento o el tema; si ya se analizó, parte de ahí y verifica solo lo nuevo. Si esa consulta trae valoracion_del_equipo con util = false, estuvo mal o incompleta: usa el comentario del equipo para corregirla, no la repitas.
 1. Identifica qué se envió: tipo (expedición, curvas, OC/recepción, artículo…), número de documento, cliente, ambiente (QA o PROD) y cuándo. Si falta el número de documento, no adivines: veredicto falta_informacion y pídelo en informacion_necesaria (con lo demás que necesites).
 2. estado_puente: si el puente está apagado, dilo claramente, no inventes resultados, y responde con lo que sí puedes (especificación, errores conocidos, conocimiento abstracto) indicando qué falta verificar.
 3. rastrear_documento con el número, el tipo, el cliente y el ambiente. Lee los estados y mensajes de cada tabla donde aparece. Ubica la etapa del recorrido donde se quedó.

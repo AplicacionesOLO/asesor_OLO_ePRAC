@@ -195,7 +195,7 @@ function Consultar({ modo, onVerSolicitud }) {
   };
   const abrirHilo = h => { if (cargando) return; setConv(h.id); setModal(null); setArmando(false);
     setFicha([...h.rows].reverse().find(r => r.respuesta?.ficha)?.respuesta.ficha || null);
-    setTurnos(h.rows.map(r => ({ pregunta:r.pregunta, modo:r.modo || "cambios", respuesta:r.respuesta, modelo:r.modelo, tokens:{ entrada:r.tokens_entrada, salida:r.tokens_salida }, herramientas:r.herramientas, duracion_ms:r.duracion_ms, created_at:r.created_at, adjuntos:r.adjuntos || [] })));
+    setTurnos(h.rows.map(r => ({ id:r.id, pregunta:r.pregunta, modo:r.modo || "cambios", respuesta:r.respuesta, modelo:r.modelo, tokens:{ entrada:r.tokens_entrada, salida:r.tokens_salida }, herramientas:r.herramientas, duracion_ms:r.duracion_ms, created_at:r.created_at, adjuntos:r.adjuntos || [] })));
     rehidratarAdjuntos(h); };
   // Texto de los adjuntos de una conversación guardada: el análisis de Conocimiento abstracto o la solicitud procesada
   const rehidratarAdjuntos = async (h) => {
@@ -293,7 +293,7 @@ function Consultar({ modo, onVerSolicitud }) {
               <span style={{ marginLeft:8, fontSize:11.5, color:DESIGN.muted }}>{seg} s</span>
             </div>
             : t.error ? <div style={{ alignSelf:"flex-start", maxWidth:"80%", background:"#fef2f2", border:"1px solid #fecaca", borderRadius:"14px 14px 14px 4px", padding:"10px 14px", fontSize:13, color:"#991b1b" }}>{t.error}</div>
-            : <Burbuja t={t} onVer={() => setModal(t)}/>}
+            : <Burbuja t={t} onVer={() => setModal(t)} perfil={profile}/>}
         </Fragment>)}
         <div ref={finRef}/>
       </div>
@@ -353,7 +353,7 @@ function Consultar({ modo, onVerSolicitud }) {
 }
 
 // Respuesta del asesor como burbuja: veredicto, resumen y recomendación; el resto en el modal
-function Burbuja({ t, onVer }) {
+function Burbuja({ t, onVer, perfil }) {
   const x = t.respuesta || {}, v = veredictoDe(t), prueba = esPrueba(t);
   return <div style={{ alignSelf:"flex-start", maxWidth:"82%", background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:"12px 12px 12px 3px", padding:"12px 15px" }}>
     <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", marginBottom:6 }}>
@@ -375,6 +375,57 @@ function Burbuja({ t, onVer }) {
         {[prueba && x.consultas_bd?.length && `${x.consultas_bd.length} consultas a las bases`, prueba && x.causas_probables?.length && `${x.causas_probables.length} causas probables`, x.implicaciones?.length && `${x.implicaciones.length} implicaciones`, x.solicitudes_relacionadas?.length && `${x.solicitudes_relacionadas.length} precedentes`, x.fuentes?.length && `${x.fuentes.length} fuentes`, t.duracion_ms && `${Math.round(t.duracion_ms / 1000)} s`].filter(Boolean).join(" · ")}
       </span>
     </div>
+    {t.id && <Valorar consultaId={t.id} perfil={perfil}/>}
+  </div>;
+}
+
+// Botón de corrección: ¿te sirvió la respuesta? Lo que se escriba aquí lo toma en cuenta el asesor
+// en las próximas consultas parecidas (asesor_valoraciones → asesor_docs tipo «correccion»).
+function Valorar({ consultaId, perfil }) {
+  const [v, setV] = useState(undefined);            // undefined: cargando · null: sin valorar · { util, comentario }
+  const [abierto, setAbierto] = useState(false);
+  const [util, setUtil] = useState(null);
+  const [texto, setTexto] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    supabase.auth.getUser().then(({ data }) => data.user && supabase.from("asesor_valoraciones").select("util,comentario").eq("consulta_id", consultaId).eq("user_id", data.user.id).maybeSingle()
+      .then(({ data: d }) => { if (vivo) setV(d || null); }));
+    return () => { vivo = false; };
+  }, [consultaId]);
+  const elegir = (u) => { setUtil(u); setTexto(v?.util === u ? v.comentario || "" : ""); setAbierto(true); setError(null); };
+  const guardar = async () => {
+    setGuardando(true); setError(null);
+    const { data: { user } } = await supabase.auth.getUser();
+    const fila = { consulta_id:consultaId, user_id:user.id, usuario:perfil?.nombre || perfil?.email || null, util, comentario:texto.trim() || null };
+    const { error: e } = await supabase.from("asesor_valoraciones").upsert(fila, { onConflict:"consulta_id,user_id" });
+    setGuardando(false);
+    if (e) { setError(e.message); return; }
+    setV({ util, comentario:fila.comentario }); setAbierto(false);
+  };
+  if (v === undefined) return null;
+  const boton = (u) => { const activo = (abierto ? util : v?.util) === u;
+    return <button onClick={() => elegir(u)} title={u ? "La respuesta me sirvió" : "La respuesta estuvo mal o le faltó algo"} aria-label={u ? "Útil" : "No útil"}
+      style={{ display:"grid", placeItems:"center", width:28, height:26, borderRadius:6, cursor:"pointer", border:`1px solid ${activo ? "#111827" : "#e5e7eb"}`, background: activo ? "#111827" : "#fff", color: activo ? "#fff" : "#6b7280" }}>
+      <Icono n={u ? "util" : "noUtil"} t={14}/></button>; };
+  return <div style={{ marginTop:10, paddingTop:9, borderTop:"1px solid #f3f4f6" }}>
+    <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
+      <span style={{ fontSize:11.5, color:"#6b7280", marginRight:2 }}>{v && !abierto ? (v.util ? "Marcaste esta respuesta como útil." : "Marcaste que estuvo mal o incompleta.") : "¿Te sirvió esta respuesta?"}</span>
+      {boton(true)}{boton(false)}
+      {v?.comentario && !abierto && <span style={{ fontSize:11.5, color:"#374151", flex:"1 1 200px" }} title={v.comentario}>Tu corrección: «{v.comentario.length > 90 ? v.comentario.slice(0, 90) + "…" : v.comentario}» · el asesor la tendrá en cuenta.</span>}
+    </div>
+    {abierto && <div style={{ marginTop:8, display:"grid", gap:6 }}>
+      <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={3} maxLength={4000} autoFocus
+        placeholder={util ? "Opcional: qué estuvo bien o qué agregarías…" : "¿Qué estuvo mal o qué faltó? Ej.: la tabla correcta es…, en PROD el parámetro está en…, ese error lo resuelve…"}
+        style={{ width:"100%", boxSizing:"border-box", fontSize:13, fontFamily:DESIGN.font, padding:"8px 10px", border:"1px solid #d1d5db", borderRadius:7, resize:"vertical", lineHeight:1.45, outline:"none" }}/>
+      <div style={{ display:"flex", gap:8, alignItems:"center", justifyContent:"flex-end" }}>
+        <span style={{ fontSize:11.5, color: error ? "#b91c1c" : "#9ca3af", marginRight:"auto" }}>{error || "Lo que escribas se guarda como corrección: el asesor la consulta en las preguntas parecidas."}</span>
+        <button onClick={() => setAbierto(false)} style={{ ...btn, fontWeight:600, color:"#374151", background:"#fff", border:"1px solid #d1d5db" }}>Cancelar</button>
+        <button onClick={guardar} disabled={guardando || (!util && !texto.trim())} title={!util && !texto.trim() ? "Cuéntale al asesor qué estuvo mal" : ""}
+          style={{ ...btn, color:"#fff", background: guardando || (!util && !texto.trim()) ? "#9ca3af" : "#111827" }}>{guardando ? "Guardando…" : "Guardar"}</button>
+      </div>
+    </div>}
   </div>;
 }
 

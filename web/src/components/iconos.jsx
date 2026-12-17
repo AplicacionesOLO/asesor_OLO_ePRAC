@@ -19,6 +19,8 @@ const P = {
   mas:       <><path d="M12 5v14M5 12h14"/></>,
   basura:    <><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></>,
   cerrar:    <><path d="M6 6l12 12M18 6 6 18"/></>,
+  util:      <><path d="M7 11v9H4v-9h3zM7 11l4-7a2 2 0 0 1 3 1.7V9h4.6a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.4 20H7"/></>,
+  noUtil:    <><path d="M17 13V4h3v9h-3zM17 13l-4 7a2 2 0 0 1-3-1.7V15H5.4a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.6 4H17"/></>,
 };
 
 export function Icono({ n, t = 18, grosor = 1.7, style }) {

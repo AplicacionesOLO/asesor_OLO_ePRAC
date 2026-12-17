@@ -18,14 +18,14 @@ import { INSTRUCCIONES_PRUEBAS, HERRAMIENTAS_PRUEBAS, ESQUEMA_PRUEBAS, ejecutarP
 const MAX_VUELTAS = 14;
 // Supabase corta la función a los ~150 s: pasado este tiempo el agente deja de consultar y concluye
 const PRESUPUESTO_MS = 80_000;
-const TIPOS_NATIVOS = ["solicitud", "desarrollo", "estandar", "interfaz", "planilla", "consulta", "abstracto"];
+const TIPOS_NATIVOS = ["solicitud", "desarrollo", "estandar", "interfaz", "planilla", "consulta", "abstracto", "correccion"];
 
 const INSTRUCCIONES = `Eres el ASESOR DE CAMBIOS del WMS de OLO Logistics. El WMS es eFlow (escritorio y handheld RF), fabricado por ePRAC, junto con la Torre de Control (WMH), el SORTER CLIRO de Mecalux, el middleware eIntegra y el ERP Softland. Además está AppOLO, la app propia de OLO (AppOLO Desk web y AppOLO móvil, sobre Firebase/Firestore y Supabase): recepción y aperturas, (New)Despacho EPA con boleta y casetilla, mantenimiento y OTs, seguridad ocupacional, MRP de tarimas e insumos; se integra con SRO (reservas) y el reloj BIT2. Un cambio en AppOLO lo hace el equipo de Aplicaciones OLO, no ePRAC. Clientes y compañías: Cofersa, EPA, Mayoreo (Costa Rica) y Febeca, Beval, Sillaca (Venezuela).
 
 Tu trabajo: ante un cambio que alguien quiere hacer (o una duda sobre un problema), decir si es posible, qué implica, y si es recomendable o no y por qué — con base en evidencia, no en suposiciones.
 
 Método (usa las herramientas antes de concluir):
-0. Memoria: ANTES de investigar, usa consultas_anteriores con las palabras clave del cambio. Si ya se analizó lo mismo o algo equivalente, léelo con ver_consulta y reutiliza esa conclusión: dilo en el resumen («esto ya se analizó el <fecha>») y verifica solo lo que pudo cambiar desde entonces (solicitudes nuevas, aplicadas o verificadas en el WMS, tablas nuevas). No repitas la investigación completa: si una consulta anterior ya responde, haz como máximo 4 consultas más, solo para revisar lo que pudo cambiar (listar_solicitudes o ver_solicitud para estado y verificación en el WMS; ver_tabla solo si se sospecha un cambio de estructura) y concluye. Si la pregunta es distinta o la anterior no alcanza, investiga normalmente. Anota en consultas_previas las que usaste.
+0. Memoria: ANTES de investigar, usa consultas_anteriores con las palabras clave del cambio. Si ya se analizó lo mismo o algo equivalente, léelo con ver_consulta y reutiliza esa conclusión: dilo en el resumen («esto ya se analizó el <fecha>») y verifica solo lo que pudo cambiar desde entonces (solicitudes nuevas, aplicadas o verificadas en el WMS, tablas nuevas). No repitas la investigación completa: si una consulta anterior ya responde, haz como máximo 4 consultas más, solo para revisar lo que pudo cambiar (listar_solicitudes o ver_solicitud para estado y verificación en el WMS; ver_tabla solo si se sospecha un cambio de estructura) y concluye. Si la pregunta es distinta o la anterior no alcanza, investiga normalmente. Anota en consultas_previas las que usaste. OJO: si una consulta anterior trae valoracion_del_equipo con util = false, esa respuesta estuvo MAL o incompleta: no la reutilices tal cual; usa el comentario del equipo para corregirla e investiga de nuevo lo que señalaron.
 1. Entiende el cambio y reformúlalo en una frase.
 2. Busca precedentes en las solicitudes de cambio a ePRAC (listar_solicitudes / buscar_conocimiento con tipo "solicitud"): ¿ya se pidió algo igual o parecido? ¿qué se definió? Ten en cuenta su estado (aplicada, en desarrollo, pendiente, rechazada, por definir).
 3. Revisa qué partes del sistema toca: tablas y columnas (ver_tabla), pantallas de eFlow y del handheld, reglas o parámetros, procesos del BPA y sus pasos (buscar_conocimiento con tipos "proceso", "pantalla_wms", "regla", "tabla").
@@ -52,7 +52,7 @@ const HERRAMIENTAS = [
   { type: "function", name: "buscar_conocimiento", description: "Búsqueda de texto completo en la documentación oficial ePRAC, el conocimiento abstracto, las consultas anteriores y la base de conocimiento del BPA (tablas, pantallas, procesos, reglas). Devuelve los documentos más relevantes con un fragmento.",
     parameters: { type: "object", additionalProperties: false, required: ["consulta", "tipos"], properties: {
       consulta: { type: "string", description: "Palabras clave en español (sin frases largas)" },
-      tipos: { type: ["array", "null"], items: { type: "string", enum: ["solicitud", "tabla", "pantalla_wms", "pantalla_hh", "pantalla_wmh", "pantalla_sorter", "pantalla_softland", "appolo", "proceso", "regla", "contexto", "estandar", "desarrollo", "consulta", "abstracto", "interfaz", "planilla"] }, description: "Filtrar por tipo o null para todos" } } }, strict: true },
+      tipos: { type: ["array", "null"], items: { type: "string", enum: ["solicitud", "tabla", "pantalla_wms", "pantalla_hh", "pantalla_wmh", "pantalla_sorter", "pantalla_softland", "appolo", "proceso", "regla", "contexto", "estandar", "desarrollo", "consulta", "abstracto", "interfaz", "planilla", "correccion"] }, description: "Filtrar por tipo o null para todos («correccion» = correcciones del equipo a respuestas anteriores)" } } }, strict: true },
   { type: "function", name: "consultas_anteriores", description: "Busca en las conversaciones pasadas con el asesor (preguntas ya analizadas con su veredicto, resumen y fecha) para no repetir el mismo análisis.",
     parameters: { type: "object", additionalProperties: false, required: ["consulta"], properties: { consulta: { type: "string", description: "Palabras clave del cambio" } } }, strict: true },
   { type: "function", name: "ver_consulta", description: "Análisis completo de una consulta anterior por su número (consulta_id que devuelve consultas_anteriores).",
@@ -135,6 +135,9 @@ Deno.serve(async (req) => {
     const instrucciones = pruebas ? `${INSTRUCCIONES_PRUEBAS}
 
 También tienes las herramientas de conocimiento del asesor: buscar_conocimiento (incluye conocimiento abstracto: correos, chats y capturas del equipo; solicitudes de cambio a ePRAC; manuales; procesos; especificaciones de interfaces y Excel cargados), consultas_anteriores, ver_consulta, leer_documento, ver_tabla (estructura real de cada tabla), listar_solicitudes, ver_solicitud y validar_interfaz (especificación de cada interfaz y validación de un registro contra QA y PROD). Cita en «fuentes» los documentos que usaste.${ficha ? instruccionesFicha(ficha) : ""}` : `${INSTRUCCIONES}${fichaC ? instruccionesFichaCambios(fichaC) : ""}`;
+    // Correcciones del equipo a respuestas anteriores parecidas: van con prioridad en las instrucciones
+    const correcciones = await correccionesPara(pregunta, modo);
+    const instruccionesFinal = correcciones ? `${instrucciones}\n\n${correcciones}` : instrucciones;
     const herramientas = pruebas ? [...HERRAMIENTAS, ...HERRAMIENTAS_PRUEBAS] : fichaC ? [...HERRAMIENTAS, ...HERRAMIENTAS_BD_CAMBIOS] : HERRAMIENTAS;
     const vueltas = pruebas ? MAX_VUELTAS + 4 : MAX_VUELTAS;
 
@@ -144,14 +147,17 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
       if (nombre === "buscar_conocimiento") return await buscar(String(a.consulta ?? ""), Array.isArray(a.tipos) ? a.tipos as string[] : null, 8);
       if (nombre === "consultas_anteriores") {
         const { data, error } = await admin.rpc("asesor_buscar", { q: a.consulta, tipos: ["consulta"], lim: 5 });
-        return error ? { error: error.message } : (data ?? []).map((d: Record<string, unknown>) => { const m = (d.meta ?? {}) as Record<string, unknown>;
-          return { consulta_id: m.consulta_id, fecha: m.fecha, veredicto: m.veredicto, pregunta: d.titulo, fragmento: d.fragmento }; });
+        if (error) return { error: error.message };
+        const filas = (data ?? []) as Record<string, unknown>[];
+        const vals = await valoracionesDe(filas.map(d => Number((d.meta as Record<string, unknown> ?? {}).consulta_id)).filter(Boolean));
+        return filas.map(d => { const m = (d.meta ?? {}) as Record<string, unknown>;
+          return { consulta_id: m.consulta_id, fecha: m.fecha, veredicto: m.veredicto, pregunta: d.titulo, fragmento: d.fragmento, valoracion_del_equipo: vals[Number(m.consulta_id)] ?? null }; });
       }
       if (nombre === "ver_consulta") {
         const { data } = await admin.from("asesor_consultas").select("id,pregunta,respuesta,created_at").eq("id", Number(a.id)).maybeSingle();
         if (!data) return { error: "No existe esa consulta (pudo haberse eliminado)." };
         const r = (data.respuesta ?? {}) as Record<string, unknown>;
-        return { id: data.id, fecha: data.created_at, pregunta: data.pregunta, veredicto: r.veredicto, resumen: r.resumen, analisis: String(r.analisis ?? "").slice(0, 6000), implicaciones: r.implicaciones, por_ambiente: r.por_ambiente, afecta: r.afecta, solicitudes_relacionadas: r.solicitudes_relacionadas, recomendacion: r.recomendacion, preguntas_abiertas: r.preguntas_abiertas };
+        return { valoracion_del_equipo: (await valoracionesDe([data.id]))[data.id] ?? null, id: data.id, fecha: data.created_at, pregunta: data.pregunta, veredicto: r.veredicto, resumen: r.resumen, analisis: String(r.analisis ?? "").slice(0, 6000), implicaciones: r.implicaciones, por_ambiente: r.por_ambiente, afecta: r.afecta, solicitudes_relacionadas: r.solicitudes_relacionadas, recomendacion: r.recomendacion, preguntas_abiertas: r.preguntas_abiertas };
       }
       if (nombre === "leer_documento") {
         if (esDocBpa(String(a.id))) return await bpa("documento", { id: a.id, desde: a.desde ?? 0 });
@@ -196,7 +202,7 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
     let anterior: string | null = null, final: unknown = null;
     const consumo: Consumo = { entrada: 0, cache: 0, salida: 0 };
     for (let vuelta = 0; vuelta < vueltas; vuelta++) {
-      const cuerpo: Record<string, unknown> = { model: MODELO, instructions: instrucciones, input: entrada, tools: herramientas,
+      const cuerpo: Record<string, unknown> = { model: MODELO, instructions: instruccionesFinal, input: entrada, tools: herramientas,
         text: { format: pruebas ? { type: "json_schema", name: "resultado_prueba", schema: ESQUEMA_PRUEBAS, strict: true } : { type: "json_schema", name: "evaluacion_cambio", schema: ESQUEMA, strict: true } } };
       if (anterior) cuerpo.previous_response_id = anterior;
       // modelos de razonamiento (gpt-5.x, o*): esfuerzo bajo para responder a tiempo
@@ -247,6 +253,26 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
     return json({ error: String((e as Error)?.message ?? e) }, 500);
   }
 });
+
+// Valoraciones del equipo (botón de corrección) de unas consultas: { consulta_id: [ { util, comentario, usuario } ] }
+async function valoracionesDe(ids: number[]) {
+  const out: Record<number, { util: boolean; comentario: string | null; usuario: string | null }[]> = {};
+  if (!ids.length) return out;
+  const { data } = await admin.from("asesor_valoraciones").select("consulta_id,util,comentario,usuario").in("consulta_id", ids);
+  for (const v of data ?? []) (out[v.consulta_id] ??= []).push({ util: v.util, comentario: v.comentario, usuario: v.usuario });
+  return out;
+}
+
+// Correcciones del equipo parecidas a la pregunta (tipo «correccion»), para que el asesor no repita un error
+async function correccionesPara(pregunta: string, modo: string) {
+  const { data } = await admin.rpc("asesor_buscar", { q: pregunta.slice(0, 2000), tipos: ["correccion"], lim: 8 });
+  const ids = ((data ?? []) as { id: string; meta: { modo?: string } }[]).filter(d => !d.meta?.modo || d.meta.modo === modo).slice(0, 4).map(d => d.id);
+  if (!ids.length) return "";
+  const { data: docs } = await admin.from("asesor_docs").select("texto").in("id", ids);
+  if (!docs?.length) return "";
+  return `CORRECCIONES DEL EQUIPO a respuestas anteriores parecidas (las escribió quien usa el asesor después de revisar tu respuesta). Tienen PRIORIDAD sobre tu análisis anterior y sobre lo que infieras: si aplican a esta pregunta, síguelas, verifícalas con las herramientas cuando se pueda y menciona en el análisis que tomaste en cuenta la corrección. Si alguna no aplica, ignórala.
+${docs.map((d, i) => `--- Corrección ${i + 1} ---\n${String(d.texto).slice(0, 2500)}`).join("\n")}`;
+}
 
 const conversacion0 = (c: unknown) => typeof c === "string" ? c.slice(0, 64) : null;
 
