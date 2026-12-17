@@ -36,6 +36,39 @@ Reglas:
 - Escribe en español claro, para personas de operación y TI.
 - Es una conversación: si la pregunta se apoya en las anteriores («¿y en PROD?», «ya te mandé el JSON»), sigue con el mismo documento.`;
 
+// ── Ficha de la prueba (la llena quien prueba con «Iniciar prueba») ─────────
+// Orienta al agente (por dónde empezar y qué priorizar) sin limitarlo: sigue
+// buscando en TODAS las bases y fuentes lo que sirva para la prueba.
+export type FichaPrueba = { tipo: string; cliente: string; objetivo: string };
+const BASES_CLIENTE: Record<string, string> = {
+  EPA: "EINTEGRA_EPA (PROD) y QA_SAP_EFLOW (QA) para las interfaces; compañía 0029 en EFLOW_OLO",
+  COFERSA: "EINTEGRA_COFERSA (PROD: WMS_TRANSACCION / WMS_RESPUESTA / INTERFACE_TRACE); compañía 0109 en EFLOW_OLO",
+  OLO: "EFLOW_OLO (núcleo de eFlow), EFLOW_WMH (Torre de Control) y EFLOW_HISTORY; procesos y configuración propios de OLO",
+  COMERCIALIZADORAS: "EINTEGRA_MAYOREO (PROD) y QA_MAYOREO_EFLOW (QA) si es MAYOREO; para otra comercializadora, ubica primero en qué compañía y base de interfaz está (consulta_sql / buscar_conocimiento)",
+};
+export function normalizarFicha(x: unknown): FichaPrueba | null {
+  if (!x || typeof x !== "object") return null;
+  const f = x as Record<string, unknown>, t = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
+  const ficha = { tipo: t(f.tipo, 80), cliente: t(f.cliente, 80), objetivo: t(f.objetivo, 2000) };
+  return ficha.tipo || ficha.cliente || ficha.objetivo ? ficha : null;
+}
+export function instruccionesFicha(f: FichaPrueba) {
+  const bases = BASES_CLIENTE[f.cliente.toUpperCase()] ?? null;   // «Otro»: texto libre, sin bases fijas
+  const tecnica = /t[eé]cnic/i.test(f.tipo), funcional = /funcional/i.test(f.tipo);
+  return `
+
+FICHA DE LA PRUEBA (la llenó quien prueba al iniciar; vale para toda la conversación):
+- Tipo de prueba: ${f.tipo || "sin indicar"}
+- Cliente: ${f.cliente || "sin indicar"}
+- Objetivo: ${f.objetivo || "sin indicar"}
+
+Cómo usar la ficha:
+- Es tu punto de partida y tu prioridad, NO un límite. Empieza por lo de ${f.cliente || "ese cliente"}${bases ? ` (${bases})` : ""}, pero sé inquisitivo: busca en TODAS las bases (PROD y QA: eIntegra de cada cliente, núcleo de eFlow, Torre de Control, historia y logs de error) y en todo el conocimiento (solicitudes, interfaces y Excel, desarrollos, manuales, conocimiento abstracto, consultas anteriores) lo que sirva para esta prueba. Si encuentras algo relevante fuera del cliente o del ambiente indicado, inclúyelo y di por qué importa.
+- ${tecnica ? "Es una prueba TÉCNICA: céntrate en la integración y los datos — estructura y especificación de las interfaces, estados y mensajes en las tablas, errores en logs, validación de campos contra QA y PROD, con evidencia SQL." : funcional ? "Es una prueba FUNCIONAL: céntrate en el proceso de negocio en el WMS — qué debe pasar en cada paso, pantallas (eFlow, HH, Torre de Control), reglas y parámetros, resultado esperado vs. el que muestran los datos, y casos de prueba con criterios de aceptación." : "Adapta el enfoque al tipo indicado: combina lo técnico (interfaces, datos, errores) y lo funcional (proceso, pantallas, resultado esperado) según lo que pida el objetivo."}
+- Aunque todavía no haya número de documento, NO te limites a pedir datos: con el objetivo y el cliente investiga primero (errores_recientes del cliente en QA y PROD, validar_interfaz de las interfaces que apliquen, especificaciones, riesgos conocidos, consultas anteriores parecidas, casos del conocimiento abstracto) y entrega un análisis útil: qué revisar, qué puede fallar y cómo se vería en las bases, y un plan de prueba con pasos y resultado esperado. Al final, en informacion_necesaria, pide solo lo que falta para verificar con evidencia (documento, ambiente, hora, archivo enviado).
+- Da siempre la respuesta amplia y completa: recorrido, evidencia, causas, quién lo resuelve y qué hacer.`;
+}
+
 export const HERRAMIENTAS_PRUEBAS = [
   { type: "function", name: "estado_puente", description: "Dice si el puente de datos (el acceso en vivo a las bases de PROD y QA) está encendido y desde cuándo, y qué bases puede consultar.",
     parameters: { type: "object", additionalProperties: false, required: [], properties: {} }, strict: true },

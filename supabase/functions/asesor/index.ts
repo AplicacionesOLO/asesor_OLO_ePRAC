@@ -12,7 +12,7 @@ import { admin, json, usuarioDe, exigir, nombreDe, ErrorHttp } from "../_shared/
 import { bpa, esDocBpa, TIPOS_BPA } from "../_shared/bpa.ts";
 import { modeloAsesor, puedeGastar, registrarUso, responder, mensajeErrorOpenAI, textoSalida, sumar, type Consumo } from "../_shared/ia.ts";
 import { validarInterfaz } from "./interfaces.ts";
-import { INSTRUCCIONES_PRUEBAS, HERRAMIENTAS_PRUEBAS, ESQUEMA_PRUEBAS, ejecutarPruebas, textoConsultaPruebas } from "./pruebas.ts";
+import { INSTRUCCIONES_PRUEBAS, HERRAMIENTAS_PRUEBAS, ESQUEMA_PRUEBAS, ejecutarPruebas, textoConsultaPruebas, normalizarFicha, instruccionesFicha } from "./pruebas.ts";
 
 const MAX_VUELTAS = 14;
 // Supabase corta la función a los ~150 s: pasado este tiempo el agente deja de consultar y concluye
@@ -114,9 +114,10 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   try {
     const u = await usuarioDe(req);
-    const { pregunta, contexto, historial, conversacion: convPedida, adjuntos, adjuntos_meta, modo: modoPedido } = await req.json();
+    const { pregunta, contexto, historial, conversacion: convPedida, adjuntos, adjuntos_meta, modo: modoPedido, ficha: fichaPedida } = await req.json();
     // Dos vistas del mismo asesor: «cambios» (¿se puede hacer este cambio?) y «pruebas» (¿llegó lo que envié? ¿qué falló?)
     const modo = modoPedido === "pruebas" ? "pruebas" : "cambios", pruebas = modo === "pruebas";
+    const ficha = pruebas ? normalizarFicha(fichaPedida) : null;   // «Iniciar prueba»: tipo, cliente y objetivo
     exigir(u, pruebas ? "asesor.pruebas" : "asesor.cambios");
     if (!pregunta || typeof pregunta !== "string") return json({ error: "Falta la pregunta." }, 400);
     const conversacion = typeof convPedida === "string" ? convPedida.slice(0, 64) : null;
@@ -126,7 +127,7 @@ Deno.serve(async (req) => {
 
     const instrucciones = pruebas ? `${INSTRUCCIONES_PRUEBAS}
 
-También tienes las herramientas de conocimiento del asesor: buscar_conocimiento (incluye conocimiento abstracto: correos, chats y capturas del equipo; solicitudes de cambio a ePRAC; manuales; procesos; especificaciones de interfaces y Excel cargados), consultas_anteriores, ver_consulta, leer_documento, ver_tabla (estructura real de cada tabla), listar_solicitudes, ver_solicitud y validar_interfaz (especificación de cada interfaz y validación de un registro contra QA y PROD). Cita en «fuentes» los documentos que usaste.` : INSTRUCCIONES;
+También tienes las herramientas de conocimiento del asesor: buscar_conocimiento (incluye conocimiento abstracto: correos, chats y capturas del equipo; solicitudes de cambio a ePRAC; manuales; procesos; especificaciones de interfaces y Excel cargados), consultas_anteriores, ver_consulta, leer_documento, ver_tabla (estructura real de cada tabla), listar_solicitudes, ver_solicitud y validar_interfaz (especificación de cada interfaz y validación de un registro contra QA y PROD). Cita en «fuentes» los documentos que usaste.${ficha ? instruccionesFicha(ficha) : ""}` : INSTRUCCIONES;
     const herramientas = pruebas ? [...HERRAMIENTAS, ...HERRAMIENTAS_PRUEBAS] : HERRAMIENTAS;
     const vueltas = pruebas ? MAX_VUELTAS + 4 : MAX_VUELTAS;
 
@@ -220,7 +221,7 @@ También tienes las herramientas de conocimiento del asesor: buscar_conocimiento
       }));
     }
     if (!final) final = { veredicto: "falta_informacion", resumen: "El análisis no terminó dentro del límite de consultas; intenta con una pregunta más concreta." };
-    if (pruebas && final && typeof final === "object") (final as Record<string, unknown>).modo = "pruebas";
+    if (pruebas && final && typeof final === "object") { (final as Record<string, unknown>).modo = "pruebas"; if (ficha) (final as Record<string, unknown>).ficha = ficha; }
 
     const duracion = Date.now() - t0;
     const adj = Array.isArray(adjuntos_meta) ? adjuntos_meta.slice(0, 20) : [];

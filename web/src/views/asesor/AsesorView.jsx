@@ -56,8 +56,8 @@ const SKINS = {
     sub:"El asesor revisa las solicitudes de cambio a ePRAC, la estructura de las bases, las pantallas y los procesos, y te dice si es viable, qué implica y qué recomienda. Puedes repreguntar sobre la misma idea.",
     ejemplos: EJEMPLOS, placeholder:"Describe el cambio o el problema…", pensando:"está revisando solicitudes, tablas, pantallas y procesos" },
   pruebas: { titulo:"Asesor de pruebas funcionales y técnicas", corto:"Pruebas", icono:"", color:"#111827", suave:"#f9fafb", borde:"#e5e7eb", claro:"#9ca3af",
-    pregunta:"¿Qué enviaste y qué quieres comprobar?",
-    sub:"Consulta EN VIVO y en solo lectura las bases de eFlow, eIntegra (EPA, COFERSA, MAYOREO) y Torre de Control, en QA y producción: te dice si lo que enviaste llegó, en qué punto se quedó y qué pudo fallar, con la evidencia, antes de escalar a ePRAC. Si no llegó, te pide lo que mandaste para encontrar el error.",
+    pregunta:"¿Qué vas a probar?",
+    sub:"Indica el tipo de prueba, el cliente y el objetivo. El asesor consulta EN VIVO y en solo lectura las bases de eFlow, eIntegra y Torre de Control, en QA y producción: da prioridad al cliente de la prueba, pero busca en todas las bases y fuentes lo que sirva, y te dice qué revisar, qué puede fallar y, con evidencia, si lo que enviaste llegó.",
     ejemplos:["Envié las curvas de la expedición 4500123456 de EPA a QA hace una hora: ¿llegaron?", "La expedición 80012345 de COFERSA no aparece en eFlow de producción: ¿qué pasó?", "¿Qué errores de interfaz hubo hoy en producción para EPA?"],
     placeholder:"Documento, cliente, ambiente y qué enviaste…", pensando:"está consultando las bases de QA y producción" },
 };
@@ -93,8 +93,11 @@ function Consultar({ modo, onVerSolicitud }) {
   const sk = SKINS[modo];
   const isAdmin = puede("asesor.conversaciones.eliminar");
   const puedeVoz = puede("asesor.voz");
-  const [cliente, setCliente] = useState("");         // vista de pruebas: contexto rápido
-  const [ambiente, setAmbiente] = useState("");
+  // vista de pruebas: ficha de «Iniciar prueba» (tipo, cliente, objetivo). Orienta al agente y viaja con cada pregunta.
+  const [ficha, setFicha] = useState(null);
+  const [armando, setArmando] = useState(false);     // formulario de la ficha abierto
+  const fichaRef = useRef(ficha);
+  useEffect(() => { fichaRef.current = ficha; }, [ficha]);
   const puente = usePuente(modo === "pruebas");
   const puenteVivo = puente?.hace != null && puente.hace < 90;
   const [conv, setConv] = useState(nuevoId);
@@ -171,8 +174,7 @@ function Consultar({ modo, onVerSolicitud }) {
       catch (e) { meta.push({ nombre:a.nombre, tipo:a.tipo, destino:a.destino, error:e.message }); }
     }
     // 2) el asesor responde viendo los adjuntos
-    const contextoPrueba = modo === "pruebas" && (cliente || ambiente) ? [cliente && `Cliente: ${cliente}`, ambiente && `Ambiente: ${ambiente}`].filter(Boolean).join(" · ") : undefined;
-    const { data, error } = await supabase.functions.invoke("asesor", { body:{ pregunta, historial, conversacion:conv, modo, contexto: contextoPrueba,
+    const { data, error } = await supabase.functions.invoke("asesor", { body:{ pregunta, historial, conversacion:conv, modo, ficha: modo === "pruebas" ? fichaRef.current : undefined,
       adjuntos: [...nuevos, ...contexto], adjuntos_meta: meta.filter(m => !m.error) } });
     const fallo = error || data?.error;
     setTurnos(ts => { const i = ts.findLastIndex(t => t.cargando && t.pregunta === pregunta); return ts.map((t, k) => k !== i ? t : fallo
@@ -191,7 +193,8 @@ function Consultar({ modo, onVerSolicitud }) {
     setTexto(""); setAdj([]);
     await consultar(pregunta, false, listos);
   };
-  const abrirHilo = h => { if (cargando) return; setConv(h.id); setModal(null);
+  const abrirHilo = h => { if (cargando) return; setConv(h.id); setModal(null); setArmando(false);
+    setFicha([...h.rows].reverse().find(r => r.respuesta?.ficha)?.respuesta.ficha || null);
     setTurnos(h.rows.map(r => ({ pregunta:r.pregunta, modo:r.modo || "cambios", respuesta:r.respuesta, modelo:r.modelo, tokens:{ entrada:r.tokens_entrada, salida:r.tokens_salida }, herramientas:r.herramientas, duracion_ms:r.duracion_ms, created_at:r.created_at, adjuntos:r.adjuntos || [] })));
     rehidratarAdjuntos(h); };
   // Texto de los adjuntos de una conversación guardada: el análisis de Conocimiento abstracto o la solicitud procesada
@@ -214,7 +217,10 @@ function Consultar({ modo, onVerSolicitud }) {
     setTurnos(ts => ts.map((t, i) => { const r = h.rows[i]; const ms = metas.filter(m => m.consulta === r?.id);
       return ms.length ? { ...t, adjModelo: ms.map(m => ({ nombre:m.nombre, tipo:m.tipo, nota:null, texto:textoDe(m), imagenes:[] })) } : t; }));
   };
-  const nueva = () => { if (cargando) return; setConv(nuevoId()); setTurnos([]); setTexto(""); };
+  const nueva = () => { if (cargando) return; setConv(nuevoId()); setTurnos([]); setTexto(""); setFicha(null); setArmando(modo === "pruebas"); };
+  const iniciarPrueba = (f) => { setFicha(f); fichaRef.current = f; setArmando(false);
+    consultar(`Prueba ${f.tipo.toLowerCase()} para ${f.cliente}. Objetivo: ${f.objetivo}`); };
+  const sinFicha = modo === "pruebas" && !ficha && !turnos.length;   // en pruebas se empieza con «Iniciar prueba»
   // Eliminar una conversación (permiso asesor.conversaciones.eliminar): sus consultas también salen de la base de conocimiento del asesor
   const eliminarHilo = async (h) => {
     if (!isAdmin) return;
@@ -231,14 +237,11 @@ function Consultar({ modo, onVerSolicitud }) {
     <style>{`@keyframes asesorPunto { 0%,80%,100% { opacity:.25 } 40% { opacity:1 } } .asesor-ejemplo:hover { border-color:#9ca3af !important; background:#f9fafb !important; } .asesor-hilo:hover { background:#f9fafb !important; }`}</style>
     <div style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, display:"flex", flexDirection:"column", height:"calc(100vh - 124px)", minHeight:480, overflow:"hidden" }}>
       <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", padding:"10px 12px", borderBottom:`1px solid ${DESIGN.border}`, background:"#fff", minHeight:50 }}>
-        <span style={{ fontSize:13, fontWeight:600, color:"#111827" }}>{turnos.length ? (turnos[0].pregunta.length > 70 ? turnos[0].pregunta.slice(0, 70) + "…" : turnos[0].pregunta) : "Nueva conversación"}</span>
+        <span style={{ fontSize:13, fontWeight:600, color:"#111827", whiteSpace:"nowrap" }}>{ficha ? `Prueba ${ficha.tipo.toLowerCase()} · ${ficha.cliente}` : turnos.length ? (turnos[0].pregunta.length > 70 ? turnos[0].pregunta.slice(0, 70) + "…" : turnos[0].pregunta) : "Nueva conversación"}</span>
         {modo === "pruebas" && <>
           <span title={puente?.equipo ? `Puente de datos en ${puente.equipo}` : "Puente de datos"} style={{ display:"inline-flex", alignItems:"center", gap:6, fontSize:12, fontWeight:500, color:"#374151", border:"1px solid #e5e7eb", borderRadius:999, padding:"3px 10px" }}>
             <span style={{ width:7, height:7, borderRadius:"50%", background: puente == null ? "#9ca3af" : puenteVivo ? "#16a34a" : "#dc2626" }}/>{puente == null ? "Revisando conexión…" : puenteVivo ? "Conectado a las bases (QA y PROD)" : "Sin conexión a las bases"}</span>
-          {[["Cliente", cliente, setCliente, ["", "EPA", "COFERSA", "MAYOREO"]], ["Ambiente", ambiente, setAmbiente, ["", "QA", "PROD"]]].map(([l, v, set, ops]) =>
-            <select key={l} value={v} onChange={e => set(e.target.value)} title={`${l} de la prueba (se le indica al asesor)`}
-              style={{ fontSize:12.5, padding:"4px 6px", border:"1px solid #d1d5db", borderRadius:7, fontFamily:DESIGN.font, color:DESIGN.ink, background:"#fff" }}>
-              {ops.map(o => <option key={o} value={o}>{o ? `${l}: ${o}` : `${l}: cualquiera`}</option>)}</select>)}
+          {ficha && <span title={`Objetivo: ${ficha.objetivo}`} style={{ fontSize:12, color:"#6b7280", background:"#f9fafb", border:"1px solid #e5e7eb", borderRadius:7, padding:"3px 9px", maxWidth:300, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{ficha.objetivo}</span>}
         </>}
         {!voz && puedeVoz && <button onClick={() => { setAvisosVoz([]); setVoz(true); }} title="Conversación de voz en tiempo real con el asesor (micrófono)"
           style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:7, fontSize:12.5, fontWeight:600, color:"#111827", background:"#fff", border:"1px solid #d1d5db", borderRadius:7, padding:"6px 12px", cursor:"pointer", fontFamily:DESIGN.font }}><Icono n="microfono" t={15}/>Hablar con el asesor</button>}
@@ -251,10 +254,14 @@ function Consultar({ modo, onVerSolicitud }) {
           <div style={{ width:44, height:44, borderRadius:10, border:"1px solid #e5e7eb", display:"grid", placeItems:"center", margin:"0 auto", color:"#111827" }}><Icono n={modo} t={22}/></div>
           <div style={{ fontSize:18, fontWeight:650, color:"#111827", marginTop:14, letterSpacing:"-0.01em" }}>{sk.pregunta}</div>
           <div style={{ fontSize:13, color:"#6b7280", marginTop:6, lineHeight:1.6, maxWidth:600, marginInline:"auto" }}>{sk.sub}</div>
+          {modo === "pruebas" ? (armando
+            ? <FichaPrueba onIniciar={iniciarPrueba} onCancelar={() => setArmando(false)}/>
+            : <button onClick={() => setArmando(true)} style={{ ...btn, marginTop:24, color:"#fff", background:"#111827", padding:"11px 22px", fontSize:14, display:"inline-flex", alignItems:"center", gap:8 }}><Icono n="pruebas" t={17}/>Iniciar prueba</button>)
+          : <>
           <div style={{ fontSize:10.5, fontWeight:600, color:"#9ca3af", letterSpacing:"0.08em", textTransform:"uppercase", margin:"26px 0 8px" }}>Ejemplos</div>
           <div style={{ display:"grid", gap:6, maxWidth:600, marginInline:"auto" }}>
             {sk.ejemplos.map(x => <button key={x} onClick={() => enviar(x)} className="asesor-ejemplo" style={{ textAlign:"left", fontSize:13, color:"#374151", background:"#fff", border:"1px solid #e5e7eb", borderRadius:8, padding:"10px 14px", cursor:"pointer", fontFamily:DESIGN.font, lineHeight:1.45 }}>{x}</button>)}
-          </div>
+          </div></>}
         </div>}
         {turnos.map((t, i) => <Fragment key={i}>
           <div style={{ alignSelf:"flex-end", maxWidth:"75%", background:"#111827", color:"#fff", borderRadius:"12px 12px 3px 12px", padding:"9px 13px", fontSize:13.5, lineHeight:1.5, whiteSpace:"pre-wrap" }}>{t.pregunta}
@@ -271,7 +278,7 @@ function Consultar({ modo, onVerSolicitud }) {
         </Fragment>)}
         <div ref={finRef}/>
       </div>
-      {adj.length > 0 && <div style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"8px 12px 0", display:"flex", gap:6, flexWrap:"wrap" }}>
+      {!sinFicha && adj.length > 0 && <div style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"8px 12px 0", display:"flex", gap:6, flexWrap:"wrap" }}>
         {adj.map(a => <div key={a.id} style={{ display:"flex", gap:6, alignItems:"center", fontSize:12.5, background: a.error ? "#fef2f2" : DESIGN.sunken, border:`1px solid ${a.error ? "#fecaca" : DESIGN.border}`, borderRadius:8, padding:"4px 8px", maxWidth:420 }}>
           <span>{ICONO_ADJ[a.tipo] || "📎"}</span>
           <span style={{ fontWeight:600, color:DESIGN.ink, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", maxWidth:170 }} title={a.nombre}>{a.nombre}</span>
@@ -284,7 +291,7 @@ function Consultar({ modo, onVerSolicitud }) {
           <button onClick={() => setAdj(as => as.filter(x => x.id !== a.id))} title="Quitar" style={{ background:"none", border:"none", color:DESIGN.muted, cursor:"pointer", padding:0, fontSize:13 }}>✕</button>
         </div>)}
       </div>}
-      <div onDragOver={e => { e.preventDefault(); setArrastre(true); }} onDragLeave={() => setArrastre(false)} onDrop={e => { e.preventDefault(); setArrastre(false); agregarArchivos(e.dataTransfer.files); }}
+      {!sinFicha && <div onDragOver={e => { e.preventDefault(); setArrastre(true); }} onDragLeave={() => setArrastre(false)} onDrop={e => { e.preventDefault(); setArrastre(false); agregarArchivos(e.dataTransfer.files); }}
         style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"10px 12px", display:"flex", gap:8, alignItems:"flex-end", background: arrastre ? "#f3f4f6" : "#fff" }}>
         <button onClick={() => inputArchivos.current?.click()} disabled={cargando} title={`Adjuntar fotos, capturas, videos cortos, PDF, Word, Excel (p. ej. los registros de una prueba) o correos (hasta ${MAX_MB} MB c/u). También puedes arrastrarlos o pegar una captura.`}
           style={{ ...btn, background:"#fff", border:"1px solid #d1d5db", color:"#4b5563", padding:"8px 9px", display:"grid", placeItems:"center" }} aria-label="Adjuntar archivos"><Icono n="clip" t={18}/></button>
@@ -295,11 +302,11 @@ function Consultar({ modo, onVerSolicitud }) {
           placeholder={turnos.length ? (modo === "pruebas" ? "Sigue con la prueba: pega lo que enviaste, otro número, «¿y en PROD?»… (Enter para enviar)" : "Repregunta o afina el cambio… (Enter para enviar, Shift+Enter para salto de línea)") : sk.placeholder}
           style={{ flex:1, boxSizing:"border-box", fontSize:14, fontFamily:DESIGN.font, padding:"9px 12px", border:"1px solid #d1d5db", borderRadius:8, resize:"none", lineHeight:1.45, outline:"none" }}/>
         <button onClick={() => enviar()} disabled={cargando || preparando || (!texto.trim() && !adj.some(a => !a.error))} style={{ ...btn, color:"#fff", background: cargando || preparando || (!texto.trim() && !adj.some(a => !a.error)) ? "#9ca3af" : "#111827", padding:"9px 16px", display:"inline-flex", alignItems:"center", gap:6 }}>{cargando ? "…" : preparando ? "Preparando…" : <>Enviar <Icono n="enviar" t={15}/></>}</button>
-      </div>
+      </div>}
     </div>
 
     <aside style={{ background:"#fff", border:`1px solid ${DESIGN.border}`, borderRadius:10, padding:"12px", position:"sticky", top:80, maxHeight:"calc(100vh - 124px)", overflowY:"auto" }}>
-      <button onClick={nueva} disabled={cargando} style={{ ...btn, width:"100%", color:"#fff", background:"#111827", marginBottom:14, display:"flex", alignItems:"center", justifyContent:"center", gap:6, padding:"8px 13px" }}><Icono n="mas" t={15}/>Nueva conversación</button>
+      <button onClick={nueva} disabled={cargando} style={{ ...btn, width:"100%", color:"#fff", background:"#111827", marginBottom:14, display:"flex", alignItems:"center", justifyContent:"center", gap:6, padding:"8px 13px" }}><Icono n="mas" t={15}/>{modo === "pruebas" ? "Nueva prueba" : "Nueva conversación"}</button>
       <div style={{ fontSize:10.5, fontWeight:600, color:"#9ca3af", letterSpacing:"0.08em", textTransform:"uppercase", padding:"0 6px", marginBottom:6 }}>Conversaciones</div>
       {!hilos.length && <div style={{ fontSize:12.5, color:DESIGN.muted }}>Todavía no hay conversaciones.</div>}
       {hilos.map(h => { const v = veredictoDe(h.ultima), activo = h.id === conv;
@@ -351,6 +358,43 @@ function Burbuja({ t, onVer }) {
 
 const ESTADO_ETAPA = { ok:{ icono:"✓", color:"#15803d", label:"OK" }, error:{ icono:"✕", color:"#b91c1c", label:"Error" }, pendiente:{ icono:"…", color:"#b45309", label:"Pendiente" },
   no_encontrado:{ icono:"∅", color:"#b91c1c", label:"No encontrado" }, no_verificado:{ icono:"?", color:"#64748b", label:"Sin verificar" } };
+// «Iniciar prueba»: tres preguntas que orientan al agente (no lo limitan: sigue buscando en todas las bases)
+const OPCIONES_FICHA = {
+  tipo:    { label:"Tipo de prueba", ops:["Técnica", "Funcional"] },
+  cliente: { label:"Cliente",        ops:["EPA", "Cofersa", "OLO", "Comercializadoras"] },
+};
+function FichaPrueba({ onIniciar, onCancelar }) {
+  const [v, setV] = useState({ tipo:"", cliente:"", objetivo:"" });
+  const [otro, setOtro] = useState({ tipo:"", cliente:"" });
+  const valor = k => (v[k] === "__otro" ? otro[k].trim() : v[k]);
+  const listo = valor("tipo") && valor("cliente") && v.objetivo.trim().length >= 10;
+  const campo = { width:"100%", boxSizing:"border-box", fontSize:13.5, fontFamily:DESIGN.font, padding:"8px 10px", border:"1px solid #d1d5db", borderRadius:7, color:DESIGN.ink, background:"#fff", outline:"none" };
+  const etiqueta = (n, t) => <div style={{ fontSize:12.5, fontWeight:600, color:"#111827", marginBottom:6 }}><span style={{ color:"#9ca3af", marginRight:6 }}>{n}.</span>{t}</div>;
+  return <form onSubmit={e => { e.preventDefault(); if (listo) onIniciar({ tipo:valor("tipo"), cliente:valor("cliente"), objetivo:v.objetivo.trim() }); }}
+    style={{ textAlign:"left", maxWidth:560, margin:"24px auto 0", background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"18px 20px", display:"grid", gap:16 }}>
+    {Object.entries(OPCIONES_FICHA).map(([k, o], i) => <div key={k}>
+      {etiqueta(i + 1, o.label)}
+      <select value={v[k]} onChange={e => setV(x => ({ ...x, [k]:e.target.value }))} style={campo} autoFocus={i === 0}>
+        <option value="" disabled>Selecciona…</option>
+        {o.ops.map(x => <option key={x} value={x}>{x}</option>)}
+        <option value="__otro">Otro…</option>
+      </select>
+      {v[k] === "__otro" && <input value={otro[k]} onChange={e => setOtro(x => ({ ...x, [k]:e.target.value }))} maxLength={80} autoFocus
+        placeholder={k === "tipo" ? "¿De qué tipo de prueba se trata?" : "¿Qué cliente o compañía?"} style={{ ...campo, marginTop:6 }}/>}
+    </div>)}
+    <div>
+      {etiqueta(3, "Describe el objetivo de la prueba")}
+      <textarea value={v.objetivo} onChange={e => setV(x => ({ ...x, objetivo:e.target.value }))} rows={4} maxLength={2000}
+        placeholder="Ej.: validar que las curvas de una expedición enviada desde SAP lleguen a eFlow y se confirmen de vuelta; o probar el cierre de pedidos con anulación parcial…" style={{ ...campo, resize:"vertical", lineHeight:1.5 }}/>
+      <div style={{ fontSize:11.5, color:"#9ca3af", marginTop:4 }}>El asesor prioriza este cliente, pero busca en todas las bases y fuentes lo que sirva para la prueba.</div>
+    </div>
+    <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
+      <button type="button" onClick={onCancelar} style={{ ...btn, color:"#374151", background:"#fff", border:"1px solid #d1d5db" }}>Cancelar</button>
+      <button type="submit" disabled={!listo} style={{ ...btn, color:"#fff", background: listo ? "#111827" : "#9ca3af", cursor: listo ? "pointer" : "default" }}>Comenzar prueba</button>
+    </div>
+  </form>;
+}
+
 // Resultado de la vista de pruebas: recorrido del documento por las bases, causas, lo que falta y la evidencia
 function ResultadoPrueba({ r }) {
   const x = r.respuesta || {}, v = veredictoDe(r);
