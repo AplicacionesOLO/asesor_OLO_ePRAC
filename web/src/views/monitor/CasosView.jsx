@@ -34,6 +34,7 @@ export function CasosView() {
   const [form, setForm] = useState(null);         // caso en edición
   const [abierto, setAbierto] = useState(null);   // resultado expandido
   const [etiqueta, setEtiqueta] = useState("");
+  const [rep, setRep] = useState(3);              // repeticiones por caso (consistencia)
   const [error, setError] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -75,9 +76,9 @@ export function CasosView() {
   const borrar = async c => { if (!confirm(`¿Eliminar el caso «${c.titulo}»? También se quitan sus resultados en las evaluaciones.`)) return; await supabase.from("asesor_casos").delete().eq("id", c.id); cargar(); };
   const evaluar = async () => {
     const activos = (casos || []).filter(c => c.activo).length;
-    if (!confirm(`Se analizarán ${activos} caso${activos === 1 ? "" : "s"} a fondo (unos minutos cada uno, de a 2 a la vez). Tiene costo de IA. ¿Continuar?`)) return;
+    if (!confirm(`Se analizarán ${activos} caso${activos === 1 ? "" : "s"} × ${rep} = ${activos * rep} análisis a fondo (unos minutos cada uno, de a 2 a la vez; cerca de US$ 0.80 cada uno). ¿Continuar?`)) return;
     setOcupado(true); setError(null);
-    const { data, error: e } = await supabase.functions.invoke("asesor", { body:{ accion:"evaluar", etiqueta } });
+    const { data, error: e } = await supabase.functions.invoke("asesor", { body:{ accion:"evaluar", etiqueta, repeticiones:rep } });
     setOcupado(false);
     if (e || data?.error) { setError(data?.error || e.message); return; }
     setEtiqueta(""); setSel(data.evaluacion_id); cargar();
@@ -88,13 +89,13 @@ export function CasosView() {
   const ev = evals.find(e => e.id === sel);
   const ultima = evals.find(e => e.estado === "listo");
   const anterior = ultima && evals.find(e => e.estado === "listo" && e.id < ultima.id);
-  const ultimoDe = casoId => { const r = res.find(x => x.caso_id === casoId); return r?.estado === "listo" ? r.posicion : undefined; };
+  const posicionesDe = casoId => res.filter(x => x.caso_id === casoId && x.estado === "listo").sort((a, b) => a.intento - b.intento).map(x => x.posicion);
 
   return <div style={{ display:"grid", gap:16 }}>
     {error && <Aviso tipo="error">{error}</Aviso>}
     <div style={{ display:"flex", gap:12, flexWrap:"wrap" }}>
       <Kpi etiqueta="Causa real en 1.er lugar" valor={ultima ? pct(ultima.top1, ultima.total - ultima.errores) : "—"} color="#15803d"
-        nota={ultima ? `${ultima.top1} de ${ultima.total - ultima.errores} casos${anterior ? ` · antes ${pct(anterior.top1, anterior.total - anterior.errores)}` : ""}` : "Aún no hay evaluaciones"}/>
+        nota={ultima ? `${ultima.top1} de ${ultima.total - ultima.errores} análisis${anterior ? ` · antes ${pct(anterior.top1, anterior.total - anterior.errores)}` : ""}` : "Aún no hay evaluaciones"}/>
       <Kpi etiqueta="Entre las 3 primeras" valor={ultima ? pct(ultima.top3, ultima.total - ultima.errores) : "—"} color="#a16207"
         nota={ultima ? `${ultima.top3} de ${ultima.total - ultima.errores}${anterior ? ` · antes ${pct(anterior.top3, anterior.total - anterior.errores)}` : ""}` : null}/>
       <Kpi etiqueta="Casos activos" valor={casos ? casos.filter(c => c.activo).length : "…"} nota={casos ? `${casos.length} en total` : null}/>
@@ -102,25 +103,27 @@ export function CasosView() {
     </div>
 
     <Tarjeta titulo="Evaluaciones" extra={<>
+      <select value={rep} onChange={e => setRep(Number(e.target.value))} title="Cuántas veces se analiza cada caso: el mismo caso puede acertar una vez y fallar otra" style={{ ...input, width:150 }}>
+        <option value={1}>1 vez por caso</option><option value={3}>3 veces por caso</option><option value={5}>5 veces por caso</option></select>
       <input value={etiqueta} onChange={e => setEtiqueta(e.target.value)} placeholder="Etiqueta (opcional): p. ej. «método v2»" maxLength={120} style={{ ...input, width:260 }}/>
       <button onClick={evaluar} disabled={ocupado || corriendo || !casos?.some(c => c.activo)}
         style={{ ...btn, color:"#fff", background: ocupado || corriendo || !casos?.some(c => c.activo) ? "#9ca3af" : DESIGN.navy }}>{corriendo ? "Evaluación en curso…" : ocupado ? "Iniciando…" : "Correr evaluación"}</button></>}>
       {!evals.length ? <Vacio>Todavía no hay evaluaciones. Agrega casos y pulsa «Correr evaluación»: cada caso se analiza a fondo y un juez revisa si el asesor dio con la causa real.</Vacio>
         : <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:12 }}>
           {evals.map(e => <button key={e.id} onClick={() => setSel(e.id)} style={{ ...btn, fontWeight:600, fontSize:12, padding:"6px 10px", color: sel === e.id ? "#fff" : DESIGN.ink, background: sel === e.id ? DESIGN.navy : "#fff", border:`1px solid ${sel === e.id ? DESIGN.navy : DESIGN.borderStrong}` }}>
-            #{e.id}{e.etiqueta ? ` · ${e.etiqueta}` : ""} · {e.estado === "corriendo" ? `${e.terminados}/${e.total}` : e.estado === "listo" ? `${pct(e.top1, e.total - e.errores)} en 1.º` : ESTADO[e.estado]}</button>)}
+            #{e.id}{e.etiqueta ? ` · ${e.etiqueta}` : ""}{e.repeticiones > 1 ? ` · ×${e.repeticiones}` : ""} · {e.estado === "corriendo" ? `${e.terminados}/${e.total}` : e.estado === "listo" ? `${pct(e.top1, e.total - e.errores)} en 1.º` : ESTADO[e.estado]}</button>)}
         </div>}
       {ev && <>
         <div style={{ fontSize:12, color:DESIGN.muted, marginBottom:8, display:"flex", gap:12, flexWrap:"wrap", alignItems:"center" }}>
           <span>{fecha(ev.created_at)} · {ev.usuario || "—"} · modelo {ev.modelo || "—"} · {ev.razonamiento || ""}</span>
-          <span>{ESTADO[ev.estado]} · {ev.terminados}/{ev.total} casos · 1.º: {ev.top1} · top 3: {ev.top3}{ev.errores ? ` · errores: ${ev.errores}` : ""} · {usd(ev.costo_usd)}</span>
+          <span>{ESTADO[ev.estado]} · {ev.terminados}/{ev.total} análisis{ev.repeticiones > 1 ? ` (${ev.repeticiones} por caso)` : ""} · 1.º: {ev.top1} · top 3: {ev.top3}{ev.errores ? ` · errores: ${ev.errores}` : ""} · {usd(ev.costo_usd)}</span>
           {ev.estado === "corriendo" && <button onClick={() => cancelar(ev.id)} style={{ ...btn, fontSize:11.5, padding:"4px 10px", color:"#991b1b", background:"#fff", border:"1px solid #fecaca" }}>Cancelar</button>}
         </div>
         <table style={{ width:"100%", borderCollapse:"collapse" }}>
           <thead><tr><th style={th}>Caso</th><th style={th}>Causa real</th><th style={th}>Posición</th><th style={th}>Causa principal del asesor</th><th style={th}>Tiempo</th><th style={th}>Costo</th></tr></thead>
           <tbody>{res.map(r => { const c = (casos || []).find(x => x.id === r.caso_id); const [p, col, bg] = POS(r.posicion);
             return [<tr key={r.id} onClick={() => setAbierto(abierto === r.id ? null : r.id)} style={{ cursor:"pointer" }}>
-              <td style={{ ...td, fontWeight:600, maxWidth:220 }}>{c?.titulo || `Caso ${r.caso_id}`}</td>
+              <td style={{ ...td, fontWeight:600, maxWidth:220 }}>{c?.titulo || `Caso ${r.caso_id}`}{ev.repeticiones > 1 && <div style={{ fontWeight:400, fontSize:11.5, color:DESIGN.muted }}>intento {r.intento}</div>}</td>
               <td style={{ ...td, maxWidth:280, color:DESIGN.inkSoft }}>{String(c?.causa_real || "").slice(0, 160)}</td>
               <td style={td}>{r.estado === "listo" ? <span style={{ fontWeight:700, color:col, background:bg, borderRadius:6, padding:"2px 8px", fontSize:12 }}>{p}</span>
                 : r.estado === "error" ? <span style={{ color:"#b91c1c" }}>Error</span> : <span style={{ color:DESIGN.muted }}>{ESTADO[r.estado]}</span>}</td>
@@ -145,12 +148,12 @@ export function CasosView() {
       {casos && !casos.length && !form && <Vacio>El banco está vacío. Agrega casos con la causa real confirmada por ePRAC o los técnicos del WMS; también puedes usar «Agregar al banco de casos» debajo de una respuesta del asesor.</Vacio>}
       {casos?.length > 0 && <table style={{ width:"100%", borderCollapse:"collapse", marginTop: form ? 16 : 0 }}>
         <thead><tr><th style={th}>Caso</th><th style={th}>Tipo</th><th style={th}>Causa real</th><th style={th}>En la evaluación elegida</th><th style={th}></th></tr></thead>
-        <tbody>{casos.map(c => { const p = ultimoDe(c.id), [pt, col, bg] = POS(p);
+        <tbody>{casos.map(c => { const ps = posicionesDe(c.id);
           return <tr key={c.id} style={{ opacity: c.activo ? 1 : 0.5 }}>
             <td style={{ ...td, fontWeight:600 }}>{c.titulo}<div style={{ fontWeight:400, fontSize:11.5, color:DESIGN.muted }}>{c.fuente || ""}</div></td>
             <td style={{ ...td, whiteSpace:"nowrap" }}>{c.modo === "pruebas" ? `Prueba${c.ficha?.cliente ? ` · ${c.ficha.cliente}` : ""}` : `Cambio · ${(c.ficha?.paises || []).join(", ")}`}</td>
             <td style={{ ...td, color:DESIGN.inkSoft, maxWidth:420 }}>{String(c.causa_real).slice(0, 220)}</td>
-            <td style={td}>{p === undefined ? <span style={{ color:DESIGN.muted }}>—</span> : <span style={{ fontWeight:700, color:col, background:bg, borderRadius:6, padding:"2px 8px", fontSize:12 }}>{pt}</span>}</td>
+            <td style={td}>{!ps.length ? <span style={{ color:DESIGN.muted }}>—</span> : <span style={{ display:"inline-flex", gap:4, flexWrap:"wrap" }}>{ps.map((p, i) => { const [pt, col, bg] = POS(p); return <span key={i} style={{ fontWeight:700, color:col, background:bg, borderRadius:6, padding:"2px 8px", fontSize:12 }}>{pt}</span>; })}</span>}</td>
             <td style={{ ...td, whiteSpace:"nowrap", textAlign:"right" }}>
               <button onClick={() => setForm(aFormulario(c))} style={{ ...btn, fontSize:11.5, padding:"4px 9px", color:DESIGN.ink, background:"#fff", border:`1px solid ${DESIGN.borderStrong}` }}>Editar</button>{" "}
               <button onClick={() => alternar(c)} style={{ ...btn, fontSize:11.5, padding:"4px 9px", color:DESIGN.ink, background:"#fff", border:`1px solid ${DESIGN.borderStrong}` }}>{c.activo ? "Desactivar" : "Activar"}</button>{" "}

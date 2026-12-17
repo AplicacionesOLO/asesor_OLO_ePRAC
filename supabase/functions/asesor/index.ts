@@ -159,7 +159,7 @@ Deno.serve(async (req) => {
     // ficha del inicio: pruebas → tipo, cliente y objetivo · cambios → países que afecta la solicitud
     const ficha = pruebas ? normalizarFicha(fichaPedida) : null, fichaC = pruebas ? null : normalizarFichaCambios(fichaPedida);
     if (accion === "generar_solicitud") return await generarSolicitud(u, historial, fichaC, conversacion0(convPedida));
-    if (accion === "evaluar") return await iniciarEvaluacion(u, cuerpoPeticion.etiqueta);
+    if (accion === "evaluar") return await iniciarEvaluacion(u, cuerpoPeticion.etiqueta, cuerpoPeticion.repeticiones);
     if (accion === "cancelar_evaluacion") return await cancelarEvaluacion(u, Number(cuerpoPeticion.evaluacion_id));
     if (accion === "seguir") {   // la web lo pide si un trabajo lleva rato sin avanzar
       const { data: t } = await admin.from("asesor_trabajos").select("id,user_id,estado,evaluacion_id").eq("id", Number(cuerpoPeticion.trabajo_id)).maybeSingle();
@@ -417,7 +417,8 @@ async function finalizar(T: any, b: any, consumo: Consumo, registro: { herramien
 
 // ── Banco de casos: evaluación ───────────────────────────────────────────
 // deno-lint-ignore no-explicit-any
-async function iniciarEvaluacion(u: any, etiqueta: unknown) {
+async function iniciarEvaluacion(u: any, etiqueta: unknown, repPedidas: unknown) {
+  const repeticiones = Math.min(5, Math.max(1, Math.round(Number(repPedidas) || 1)));
   exigir(u, "asesor.casos");
   const { data: corriendo } = await admin.from("asesor_evaluaciones").select("id").eq("estado", "corriendo").limit(1);
   if (corriendo?.length) return json({ error: "Ya hay una evaluación corriendo: espera a que termine o cancélala." }, 409);
@@ -427,19 +428,19 @@ async function iniciarEvaluacion(u: any, etiqueta: unknown) {
   if (!presupuesto.ok) return json({ error: presupuesto.motivo }, 402);
   const modelo = await modeloAsesor();
   const { data: ev, error } = await admin.from("asesor_evaluaciones").insert({ etiqueta: typeof etiqueta === "string" && etiqueta.trim() ? etiqueta.trim().slice(0, 120) : null,
-    modelo, razonamiento: "pruebas: high · cambios: medium", total: casos.length, user_id: u.id, usuario: nombreDe(u) }).select("id").single();
+    modelo, razonamiento: "pruebas: high · cambios: medium", total: casos.length * repeticiones, repeticiones, user_id: u.id, usuario: nombreDe(u) }).select("id").single();
   if (error) return json({ error: error.message }, 500);
-  for (const c of casos) {
+  for (let intento = 1; intento <= repeticiones; intento++) for (const c of casos) {
     const pruebas = c.modo === "pruebas";
     const adjuntos = (Array.isArray(c.adjuntos) ? c.adjuntos : []).filter((a: { texto?: string }) => a?.texto)
       .map((a: { nombre?: string; tipo?: string; texto: string }) => ({ nombre: a.nombre || "evidencia", tipo: a.tipo || "texto", texto: a.texto, imagenes: [] }));
     const id = await crearTrabajo({ userId: u.id, usuario: nombreDe(u), modo: pruebas ? "pruebas" : "cambios", pregunta: c.pregunta, historial: [], conversacion: null, adjuntos,
       ficha: pruebas ? normalizarFicha(c.ficha) : null, fichaC: pruebas ? null : normalizarFichaCambios(c.ficha), excluir: (c.consultas_excluidas ?? []).map(Number),
       modelo, evaluacionId: ev.id, casoId: c.id });
-    await admin.from("asesor_evaluacion_resultados").insert({ evaluacion_id: ev.id, caso_id: c.id, trabajo_id: id });
+    await admin.from("asesor_evaluacion_resultados").insert({ evaluacion_id: ev.id, caso_id: c.id, trabajo_id: id, intento });
   }
   await siguienteEvaluacion(ev.id);
-  return json({ evaluacion_id: ev.id, casos: casos.length });
+  return json({ evaluacion_id: ev.id, casos: casos.length, repeticiones });
 }
 
 // deno-lint-ignore no-explicit-any

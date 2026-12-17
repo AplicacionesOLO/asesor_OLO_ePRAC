@@ -29,7 +29,7 @@ Método (usa las herramientas antes de concluir):
 
 Diagnóstico de un error (obligatorio cuando hay un error en pantalla, en un log o en una interfaz; no te quedes en la primera explicación):
 A. Hipótesis contrastadas: plantea al menos 3 causas de tipos distintos — (1) falta un maestro o una configuración que el proceso necesita (proveedor/cliente/artículo genérico, tipo de documento, parámetro, ubicación o muelle, consecutivo), (2) datos del documento, (3) servicio, integración o código. El contexto que trae el usuario y las diferencias que se ven en una captura son PISTAS, no la causa: verifícalas igual que las demás y no les des probabilidad alta sin evidencia de la base.
-B. Error al GUARDAR o procesar una acción (Entity Framework «An error occurred while updating the entries. See the inner exception for details.», «FOREIGN KEY», «violation of PRIMARY KEY», «Cannot insert the value NULL», «conflicted with the … constraint»): casi siempre la acción INSERTA un registro nuevo (p. ej. consolidar recepciones crea una recepción consolidada; generar una ola, una expedición o un traslado crea su cabecera) que referencia un maestro inexistente para esa compañía o deja un campo obligatorio vacío. Haz esto: (1) di qué registro crea la acción y en qué tabla; (2) mira en PROD cómo quedan esos registros cuando el proceso funciona, en una compañía que lo usa (EPA 0029, COFERSA 0109). No te quedes con un TOP 5 al azar: agrupa por cada columna que referencia un maestro (SELECT TOP 15 IDPROVEEDOR, COUNT(*) FROM … WHERE IDCOMPANIA = '0029' GROUP BY IDPROVEEDOR ORDER BY COUNT(*) DESC; igual con IDCLIENTE, tipo, muelle…) y busca los valores GENÉRICOS: códigos de texto en vez de números (p. ej. CONSOL, GENERICO, VARIOS, OLO) o un mismo valor repetido miles de veces. Esos son los que usa el proceso al crear el registro; si el documento generado se distingue por un tipo o un prefijo, filtra por él; (3) verifica que cada valor referenciado exista en su maestro para la compañía de la prueba. Lo que falte es la causa más probable. Los pasos (2) y (3) los hace de una vez comparar_configuracion(tabla, compania, referencia): úsala SIEMPRE ante un error al guardar, y también cuando la compañía es nueva; si hay varias tablas posibles (cabecera y detalle), úsala en cada una.
+B. Error al GUARDAR o procesar una acción (Entity Framework «An error occurred while updating the entries. See the inner exception for details.», «FOREIGN KEY», «violation of PRIMARY KEY», «Cannot insert the value NULL», «conflicted with the … constraint»): casi siempre la acción INSERTA un registro nuevo (p. ej. consolidar recepciones crea una recepción consolidada; generar una ola, una expedición o un traslado crea su cabecera) que referencia un maestro inexistente para esa compañía o deja un campo obligatorio vacío. Haz esto: (1) di qué registro crea la acción y en qué tabla; (2) mira en PROD cómo quedan esos registros cuando el proceso funciona, en una compañía que lo usa (EPA 0029, COFERSA 0109). No te quedes con un TOP 5 al azar: agrupa por cada columna que referencia un maestro (SELECT TOP 15 IDPROVEEDOR, COUNT(*) FROM … WHERE IDCOMPANIA = '0029' GROUP BY IDPROVEEDOR ORDER BY COUNT(*) DESC; igual con IDCLIENTE, tipo, muelle…) y busca los valores GENÉRICOS: códigos de texto en vez de números (p. ej. CONSOL, GENERICO, VARIOS, OLO) o un mismo valor repetido miles de veces. Esos son los que usa el proceso al crear el registro; si el documento generado se distingue por un tipo o un prefijo, filtra por él; (3) verifica que cada valor referenciado exista en su maestro para la compañía de la prueba. Lo que falte es la causa más probable. Los pasos (2) y (3) los hace de una vez comparar_configuracion(tabla, compania, referencia): úsala SIEMPRE ante un error al guardar, y también cuando la compañía es nueva; si hay varias tablas posibles (cabecera y detalle), úsala en cada una. Si su resultado trae en «hallazgos» un valor genérico que le falta a la compañía, esa es tu causa PRINCIPAL con probabilidad alta: nómbrala tal cual (maestro, columna, valor y compañía) y da la consulta para confirmarla en QA; las demás pistas (datos visibles en una captura, contexto del usuario) van después, salvo evidencia directa en contra.
 C. Comparar con una referencia que funciona: si el núcleo de QA no está disponible, o la compañía, el cliente o el almacén son nuevos, compara contra PROD de una compañía donde ese mismo proceso sí funciona: maestros (PROVEEDORES, CLIENTES, ARTICULOS…), tipos y parámetros. Primero revisa si la compañía de la prueba existe en PROD y cuántos registros tiene en los maestros: si no existe o tiene muy pocos, es una compañía nueva y la configuración incompleta pasa a ser la hipótesis principal. Lista lo que la referencia tiene y la compañía de la prueba no; si no puedes ver QA, di exactamente qué consulta correr allá para confirmarlo (con la compañía y los valores).
 D. Lo que no verificaste con una consulta no puede tener probabilidad alta; ordena las causas por la evidencia, no por lo llamativo.
 
@@ -81,7 +81,7 @@ export const HERRAMIENTAS_PRUEBAS = [
       tabla: { type: "string", description: "Tabla del núcleo de eFlow donde la acción crea o actualiza el registro: RECEPCIONESCABECERA (p. ej. consolidar recepciones), EXPEDICIONESCABECERA, RECEPCIONESDETALLE…" },
       compania: { type: "string", description: "IDCOMPANIA de la prueba, p. ej. 0117" },
       referencia: { type: ["string", "null"], description: "IDCOMPANIA donde el proceso funciona en PROD (null = 0029, EPA)" },
-      filtro_referencia: { type: ["string", "null"], description: "Condición SQL opcional para quedarse solo con los registros que genera ese proceso en la referencia (p. ej. TPRECE = 'RECCON'); null = todos" } } }, strict: true },
+      filtro_referencia: { type: ["string", "null"], description: "Opcional y solo informativo: condición SQL para ver además los valores de los registros que genera ese proceso. Los genéricos se buscan SIEMPRE en toda la tabla. Si no conoces el valor exacto del tipo, usa null (no lo adivines)" } } }, strict: true },
   { type: "function", name: "estado_puente", description: "Dice si el puente de datos (el acceso en vivo a las bases de PROD y QA) está encendido y desde cuándo, y qué bases puede consultar.",
     parameters: { type: "object", additionalProperties: false, required: [], properties: {} }, strict: true },
   { type: "function", name: "rastrear_documento", description: "Busca un documento (expedición, curva, recepción/OC, artículo, proveedor, cliente) en TODAS las tablas de las bases del ambiente: interfaces de eIntegra, núcleo de eFlow, Torre de Control y logs. Devuelve en qué tablas aparece, por qué columna, sus estados (SITUATION/STATE, TPCUSI…), los mensajes de error y una muestra de filas.",
@@ -184,28 +184,45 @@ async function compararConfiguracion(supa: any, a: Record<string, unknown>, conv
   }
   const relaciones = [...grupos.values()].filter(g => g.cols.length === 1 && NOMBRE_SQL.test(g.cols[0].col) && NOMBRE_SQL.test(g.maestro) && NOMBRE_SQL.test(g.cols[0].colMaestro));
   if (!relaciones.length) return { tabla, nota: "La tabla no tiene llaves foráneas declaradas (o no existe en EFLOW_OLO): revisa las relaciones con ver_tabla y compara a mano con consulta_sql." };
-  const total = await sql(`SELECT COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}'${filtro}`, `registros de la referencia ${ref}`);
-  const nRef = Number(total.datos?.[0]?.N ?? 0);
+  // La detección de genéricos usa SIEMPRE toda la tabla de la referencia: un filtro mal adivinado no debe esconder la causa.
+  const [total, totalFiltro] = await Promise.all([
+    sql(`SELECT COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}'`, `registros de la referencia ${ref}`),
+    filtro ? sql(`SELECT COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}'${filtro}`, `registros de la referencia con el filtro`) : Promise.resolve(null)]);
+  const nRef = Number(total.datos?.[0]?.N ?? 0), nFiltro = totalFiltro ? (totalFiltro.error ? null : Number(totalFiltro.datos?.[0]?.N ?? 0)) : null;
+  const hallazgos: string[] = [];
   const salida = await Promise.all(relaciones.map(async g => {
     const { col, colMaestro } = g.cols[0];
-    const top = await sql(`SELECT TOP 8 ${col} VALOR, COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}'${filtro} AND ${col} IS NOT NULL GROUP BY ${col} ORDER BY COUNT(*) DESC`, `valores de ${col} en la referencia`);
-    const valores = (top.datos ?? []).map((v: any) => { const valor = String(v.VALOR).trim(), n = Number(v.N), pct = nRef ? Math.round(n * 1000 / nRef) / 10 : null;
-      return { valor, registros: n, porcentaje: pct, generico: /[A-Za-z]/.test(valor) && !/^\d/.test(valor) && g.porCompania || (pct ?? 0) >= 10 }; });
-    const r: Record<string, unknown> = { columna: col, maestro: g.maestro, columna_maestro: colMaestro, maestro_por_compania: g.porCompania, valores_en_referencia: valores, error: top.error ?? undefined };
+    const [top, sinNumeros, conFiltro] = await Promise.all([
+      sql(`SELECT TOP 10 ${col} VALOR, COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}' AND ${col} IS NOT NULL GROUP BY ${col} ORDER BY COUNT(*) DESC`, `valores de ${col} en la referencia`),
+      // códigos de texto (sin dígitos) aunque sean pocos: así aparecen CONSOL, GENERICO, VARIOS…
+      sql(`SELECT TOP 10 ${col} VALOR, COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}' AND ${col} IS NOT NULL AND ${col} NOT LIKE '%[0-9]%' GROUP BY ${col} ORDER BY COUNT(*) DESC`, `valores genéricos de ${col} en la referencia`),
+      filtro && nFiltro ? sql(`SELECT TOP 6 ${col} VALOR, COUNT(*) N FROM ${tabla} WITH (NOLOCK) WHERE IDCOMPANIA = '${ref}'${filtro} AND ${col} IS NOT NULL GROUP BY ${col} ORDER BY COUNT(*) DESC`, `valores de ${col} con el filtro`) : Promise.resolve(null)]);
+    const vistos = new Map<string, number>();
+    for (const v of [...(top.datos ?? []), ...(sinNumeros.datos ?? [])]) vistos.set(String(v.VALOR).trim(), Number(v.N));
+    const valores = [...vistos.entries()].map(([valor, n]) => { const p = nRef ? Math.round(n * 1000 / nRef) / 10 : null;
+      return { valor, registros: n, porcentaje: p, generico: (g.porCompania && /[A-Za-z]/.test(valor) && !/\d/.test(valor)) || (p ?? 0) >= 10 }; });
+    const r: Record<string, unknown> = { columna: col, maestro: g.maestro, columna_maestro: colMaestro, maestro_por_compania: g.porCompania, valores_en_referencia: valores,
+      valores_con_filtro: conFiltro?.datos ?? undefined, error: top.error ?? undefined };
     if (g.porCompania && valores.length) {
-      const lista = valores.map((v: any) => `'${v.valor.replace(/'/g, "''")}'`).join(", ");
+      const lista = valores.map(v => `'${v.valor.replace(/'/g, "''")}'`).join(", ");
       const [ex, cuenta] = await Promise.all([
         sql(`SELECT ${colMaestro} VALOR FROM ${g.maestro} WITH (NOLOCK) WHERE IDCOMPANIA = '${cia}' AND ${colMaestro} IN (${lista})`, `¿la compañía ${cia} tiene esos ${g.maestro}?`),
         sql(`SELECT COUNT(*) N FROM ${g.maestro} WITH (NOLOCK) WHERE IDCOMPANIA = '${cia}'`, `registros de ${g.maestro} de ${cia}`)]);
       const tiene = new Set((ex.datos ?? []).map((v: any) => String(v.VALOR).trim()));
-      r.compania_en_prod = { registros_en_maestro: Number(cuenta.datos?.[0]?.N ?? 0), tiene: valores.filter((v: any) => tiene.has(v.valor)).map((v: any) => v.valor), no_tiene: valores.filter((v: any) => !tiene.has(v.valor)).map((v: any) => v.valor) };
-      const genericos = valores.filter((v: any) => v.generico).map((v: any) => `'${v.valor.replace(/'/g, "''")}'`);
-      if (genericos.length) r.consulta_para_qa = `SELECT ${colMaestro}, * FROM ${g.maestro} WITH (NOLOCK) WHERE IDCOMPANIA = '${cia}' AND ${colMaestro} IN (${genericos.join(", ")})`;
+      const nCia = Number(cuenta.datos?.[0]?.N ?? 0);
+      r.compania_en_prod = { registros_en_maestro: nCia, tiene: valores.filter(v => tiene.has(v.valor)).map(v => v.valor), no_tiene: valores.filter(v => !tiene.has(v.valor)).map(v => v.valor) };
+      const faltan = valores.filter(v => v.generico && !tiene.has(v.valor));
+      if (faltan.length) {
+        r.consulta_para_qa = `SELECT ${colMaestro}, * FROM ${g.maestro} WITH (NOLOCK) WHERE IDCOMPANIA = '${cia}' AND ${colMaestro} IN (${faltan.map(v => `'${v.valor.replace(/'/g, "''")}'`).join(", ")})`;
+        hallazgos.push(`La compañía ${cia} NO tiene en ${g.maestro} (${colMaestro}) ${faltan.length === 1 ? "el valor genérico" : "los valores genéricos"} ${faltan.map(v => `«${v.valor}» (lo usan ${v.registros} registros de ${tabla} de la referencia ${ref})`).join(", ")}${nCia === 0 ? `; además ${cia} no tiene ningún registro en ${g.maestro} de PROD (compañía nueva)` : ""}. Si la acción crea un registro en ${tabla} con ese valor, el guardado falla por la llave foránea hacia ${g.maestro}.`);
+      }
     }
     return r;
   }));
   return { tabla, referencia: ref, compania: cia, registros_referencia: nRef, ambiente: "PROD (EFLOW_OLO); el núcleo de QA no está disponible para el puente",
-    como_leerlo: "Los valores marcados generico=true (códigos de texto como CONSOL, o un valor que cubre ≥10 % de los registros) son los que el proceso usa al crear registros. Si la compañía de la prueba no los tiene (no_tiene), o tiene 0 registros en el maestro (compañía nueva), esa es una causa muy probable del error al guardar: confírmala en QA con consulta_para_qa.",
+    filtro: filtro ? (nFiltro === 0 ? `El filtro «${a.filtro_referencia}» no devolvió registros (ese valor no existe): los genéricos se buscaron en toda la tabla.` : nFiltro == null ? "El filtro no se pudo aplicar (revisa la sintaxis): se usó toda la tabla." : `Con el filtro hay ${nFiltro} registros (ver valores_con_filtro); los genéricos se buscaron en toda la tabla.`) : null,
+    hallazgos: hallazgos.length ? hallazgos : ["No se encontraron valores genéricos de la referencia que le falten a la compañía en PROD."],
+    como_leerlo: "hallazgos resume lo importante. Un valor genérico que le falta a la compañía de la prueba es la causa MÁS PROBABLE de un error al guardar (FK): ponlo como causa principal con probabilidad alta, nómbralo tal cual (p. ej. «falta el proveedor genérico CONSOL en PROVEEDORES para la compañía 0117») y da la consulta_para_qa para confirmarlo, salvo que tengas evidencia directa en contra.",
     relaciones: salida };
 }
 
