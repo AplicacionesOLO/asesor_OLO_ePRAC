@@ -13,7 +13,6 @@ import { supabase } from "../../lib/supabaseClient.js";
 import { EpracCargador } from "./EpracCargador.jsx";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { prepararAdjunto, paraElModelo, guardarAdjunto, DESTINOS, MAX_MB } from "../../lib/adjuntos.js";
-const ICONO_ADJ = { imagen:"🖼", video:"🎞", pdf:"📄", docx:"📝", excel:"📊", correo:"✉", texto:"📃", otro:"📎" };
 import { AsesorVoz } from "./AsesorVoz.jsx";
 import { DESIGN } from "../../lib/constants.js";
 import { Markdown } from "../../components/Markdown.jsx";
@@ -217,10 +216,16 @@ function Consultar({ modo, onVerSolicitud }) {
     setTurnos(ts => ts.map((t, i) => { const r = h.rows[i]; const ms = metas.filter(m => m.consulta === r?.id);
       return ms.length ? { ...t, adjModelo: ms.map(m => ({ nombre:m.nombre, tipo:m.tipo, nota:null, texto:textoDe(m), imagenes:[] })) } : t; }));
   };
-  const nueva = () => { if (cargando) return; setConv(nuevoId()); setTurnos([]); setTexto(""); setFicha(null); setArmando(true); };
+  const nueva = () => { if (cargando) return; setConv(nuevoId()); setTurnos([]); setTexto(""); setAdj([]); setFicha(null); setArmando(true); };
   // pruebas: arranca con el objetivo · cambios: abre el chat para describir el cambio
-  const iniciar = (f) => { setFicha(f); fichaRef.current = f; setArmando(false);
-    if (modo === "pruebas") consultar(`Prueba ${f.tipo.toLowerCase()} para ${f.cliente}. Objetivo: ${f.objetivo}`); };
+  const iniciar = ({ descripcion, ...f }) => { setFicha(f); fichaRef.current = f; setArmando(false);
+    const listos = adj.filter(a => !a.error && !a.preparando);
+    const nota = listos.length ? ` Revisa los ${listos.length === 1 ? "archivos adjuntos" : `${listos.length} archivos adjuntos`} como parte del contexto.` : "";
+    if (modo === "pruebas") { setAdj([]); consultar(`Prueba ${f.tipo.toLowerCase()} para ${f.cliente}. Objetivo: ${f.objetivo}${nota}`, false, listos); }
+    else if (descripcion || listos.length) { setAdj([]); consultar(descripcion || "Analiza los archivos adjuntos: ¿qué cambio describen, qué implican para el WMS y cómo afectan a QA y a producción?", false, listos); } };
+  const cancelarFicha = () => { setArmando(false); setAdj([]); };
+  // Zona de adjuntos de los formularios iniciales (mismos adjuntos que el chat)
+  const zonaAdj = <ZonaAdjuntos adj={adj} setAdj={setAdj} onAgregar={agregarArchivos}/>;
   const sinFicha = !ficha && !turnos.length;   // se empieza con «Iniciar prueba» / «Iniciar solicitud»
   // «Generar solicitud»: el asesor redacta los campos del machote de ePRAC y el navegador arma el Word
   const [generando, setGenerando] = useState(false);
@@ -274,7 +279,7 @@ function Consultar({ modo, onVerSolicitud }) {
           <div style={{ fontSize:18, fontWeight:650, color:"#111827", marginTop:14, letterSpacing:"-0.01em" }}>{sk.pregunta}</div>
           <div style={{ fontSize:13, color:"#6b7280", marginTop:6, lineHeight:1.6, maxWidth:600, marginInline:"auto" }}>{sk.sub}</div>
           {!ficha ? (armando
-            ? (modo === "pruebas" ? <FichaPrueba onIniciar={iniciar} onCancelar={() => setArmando(false)}/> : <FichaCambios onIniciar={iniciar} onCancelar={() => setArmando(false)}/>)
+            ? (modo === "pruebas" ? <FichaPrueba onIniciar={iniciar} onCancelar={cancelarFicha} adjuntos={zonaAdj} preparando={preparando} hayAdj={adj.some(a => !a.error)}/> : <FichaCambios onIniciar={iniciar} onCancelar={cancelarFicha} adjuntos={zonaAdj} preparando={preparando} hayAdj={adj.some(a => !a.error)}/>)
             : <button onClick={() => setArmando(true)} style={{ ...btn, marginTop:24, color:"#fff", background:"#111827", padding:"11px 22px", fontSize:14, display:"inline-flex", alignItems:"center", gap:8 }}><Icono n={modo} t={17}/>{modo === "pruebas" ? "Iniciar prueba" : "Iniciar solicitud"}</button>)
           : modo === "cambios" && <>
           <div style={{ fontSize:10.5, fontWeight:600, color:"#9ca3af", letterSpacing:"0.08em", textTransform:"uppercase", margin:"26px 0 8px" }}>Ejemplos</div>
@@ -285,7 +290,7 @@ function Consultar({ modo, onVerSolicitud }) {
         {turnos.map((t, i) => <Fragment key={i}>
           <div style={{ alignSelf:"flex-end", maxWidth:"75%", background:"#111827", color:"#fff", borderRadius:"12px 12px 3px 12px", padding:"9px 13px", fontSize:13.5, lineHeight:1.5, whiteSpace:"pre-wrap" }}>{t.pregunta}
             {t.adjuntos?.length > 0 && <div style={{ display:"grid", gap:3, marginTop:6, whiteSpace:"normal" }}>{t.adjuntos.map((a, k) => <div key={k} style={{ fontSize:11.5, background:"rgba(255,255,255,0.16)", borderRadius:6, padding:"3px 7px" }}>
-              {ICONO_ADJ[a.tipo] || "📎"} {a.nombre} <span style={{ opacity:0.85 }}>→ {a.error ? `no se guardó: ${a.error}` : t.cargando && !a.ref ? `guardando en ${DESTINOS[a.destino]}…` : `guardado en ${DESTINOS[a.destino]}`}</span></div>)}</div>}
+              <span style={{ display:"inline-grid", verticalAlign:"-2px", marginRight:4 }}><Icono n="clip" t={12}/></span>{a.nombre} <span style={{ opacity:0.85 }}>→ {a.error ? `no se guardó: ${a.error}` : t.cargando && !a.ref ? `guardando en ${DESTINOS[a.destino]}…` : `guardado en ${DESTINOS[a.destino]}`}</span></div>)}</div>}
           </div>
           {t.cargando ? <div style={{ alignSelf:"flex-start", maxWidth:"80%", background:DESIGN.sunken, border:`1px solid ${DESIGN.border}`, borderRadius:"14px 14px 14px 4px", padding:"10px 14px", fontSize:13, color:DESIGN.inkSoft }}>
               <span style={{ fontWeight:600, color:"#111827" }}>Asesor</span> {SKINS[t.modo || "cambios"].pensando}
@@ -297,19 +302,7 @@ function Consultar({ modo, onVerSolicitud }) {
         </Fragment>)}
         <div ref={finRef}/>
       </div>
-      {!sinFicha && adj.length > 0 && <div style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"8px 12px 0", display:"flex", gap:6, flexWrap:"wrap" }}>
-        {adj.map(a => <div key={a.id} style={{ display:"flex", gap:6, alignItems:"center", fontSize:12.5, background: a.error ? "#fef2f2" : DESIGN.sunken, border:`1px solid ${a.error ? "#fecaca" : DESIGN.border}`, borderRadius:8, padding:"4px 8px", maxWidth:420 }}>
-          <span>{ICONO_ADJ[a.tipo] || "📎"}</span>
-          <span style={{ fontWeight:600, color:DESIGN.ink, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", maxWidth:170 }} title={a.nombre}>{a.nombre}</span>
-          {a.preparando ? <span style={{ color:DESIGN.muted }}>preparando…</span>
-            : a.error ? <span style={{ color:"#b91c1c" }}>{a.error}</span>
-            : <><span style={{ color:DESIGN.muted }}>{a.nota || ""}</span>
-                <select value={a.destino} onChange={e => setAdj(as => as.map(x => x.id === a.id ? { ...x, destino:e.target.value } : x))} title="Dónde se guarda el original"
-                  style={{ fontSize:11.5, padding:"1px 4px", border:`1px solid ${DESIGN.borderStrong}`, borderRadius:5, fontFamily:DESIGN.font }}>
-                  {Object.entries(DESTINOS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></>}
-          <button onClick={() => setAdj(as => as.filter(x => x.id !== a.id))} title="Quitar" style={{ background:"none", border:"none", color:DESIGN.muted, cursor:"pointer", padding:0, fontSize:13 }}>✕</button>
-        </div>)}
-      </div>}
+      {!sinFicha && adj.length > 0 && <div style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"8px 12px 0" }}><ListaAdjuntos adj={adj} setAdj={setAdj}/></div>}
       {!sinFicha && <div onDragOver={e => { e.preventDefault(); setArrastre(true); }} onDragLeave={() => setArrastre(false)} onDrop={e => { e.preventDefault(); setArrastre(false); agregarArchivos(e.dataTransfer.files); }}
         style={{ borderTop:`1px solid ${DESIGN.border}`, padding:"10px 12px", display:"flex", gap:8, alignItems:"flex-end", background: arrastre ? "#f3f4f6" : "#fff" }}>
         <button onClick={() => inputArchivos.current?.click()} disabled={cargando} title={`Adjuntar fotos, capturas, videos cortos, PDF, Word, Excel (p. ej. los registros de una prueba) o correos (hasta ${MAX_MB} MB c/u). También puedes arrastrarlos o pegar una captura.`}
@@ -436,11 +429,11 @@ const OPCIONES_FICHA = {
   tipo:    { label:"Tipo de prueba", ops:["Técnica", "Funcional"] },
   cliente: { label:"Cliente",        ops:["EPA", "Cofersa", "OLO", "Comercializadoras"] },
 };
-function FichaPrueba({ onIniciar, onCancelar }) {
+function FichaPrueba({ onIniciar, onCancelar, adjuntos, preparando }) {
   const [v, setV] = useState({ tipo:"", cliente:"", objetivo:"" });
   const [otro, setOtro] = useState({ tipo:"", cliente:"" });
   const valor = k => (v[k] === "__otro" ? otro[k].trim() : v[k]);
-  const listo = valor("tipo") && valor("cliente") && v.objetivo.trim().length >= 10;
+  const listo = valor("tipo") && valor("cliente") && v.objetivo.trim().length >= 10 && !preparando;
   const campo = { width:"100%", boxSizing:"border-box", fontSize:13.5, fontFamily:DESIGN.font, padding:"8px 10px", border:"1px solid #d1d5db", borderRadius:7, color:DESIGN.ink, background:"#fff", outline:"none" };
   const etiqueta = (n, t) => <div style={{ fontSize:12.5, fontWeight:600, color:"#111827", marginBottom:6 }}><span style={{ color:"#9ca3af", marginRight:6 }}>{n}.</span>{t}</div>;
   return <form onSubmit={e => { e.preventDefault(); if (listo) onIniciar({ tipo:valor("tipo"), cliente:valor("cliente"), objetivo:v.objetivo.trim() }); }}
@@ -461,6 +454,10 @@ function FichaPrueba({ onIniciar, onCancelar }) {
         placeholder="Ej.: validar que las curvas de una expedición enviada desde SAP lleguen a eFlow y se confirmen de vuelta; o probar el cierre de pedidos con anulación parcial…" style={{ ...campo, resize:"vertical", lineHeight:1.5 }}/>
       <div style={{ fontSize:11.5, color:"#9ca3af", marginTop:4 }}>El asesor prioriza este cliente, pero busca en todas las bases y fuentes lo que sirva para la prueba.</div>
     </div>
+    <div>
+      {etiqueta(4, "Adjuntos (opcional)")}
+      {adjuntos}
+    </div>
     <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
       <button type="button" onClick={onCancelar} style={{ ...btn, color:"#374151", background:"#fff", border:"1px solid #d1d5db" }}>Cancelar</button>
       <button type="submit" disabled={!listo} style={{ ...btn, color:"#fff", background: listo ? "#111827" : "#9ca3af", cursor: listo ? "pointer" : "default" }}>Comenzar prueba</button>
@@ -468,12 +465,50 @@ function FichaPrueba({ onIniciar, onCancelar }) {
   </form>;
 }
 
+// Adjuntos preparados en el navegador: nombre, estado y dónde se guarda el original
+function ListaAdjuntos({ adj, setAdj }) {
+  return <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+    {adj.map(a => <div key={a.id} style={{ display:"flex", gap:6, alignItems:"center", fontSize:12.5, background: a.error ? "#fef2f2" : DESIGN.sunken, border:`1px solid ${a.error ? "#fecaca" : DESIGN.border}`, borderRadius:8, padding:"4px 8px", maxWidth:420 }}>
+      <span style={{ color:DESIGN.muted, display:"grid" }}><Icono n="clip" t={13}/></span>
+      <span style={{ fontWeight:600, color:DESIGN.ink, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", maxWidth:170 }} title={a.nombre}>{a.nombre}</span>
+      {a.preparando ? <span style={{ color:DESIGN.muted }}>preparando…</span>
+        : a.error ? <span style={{ color:"#b91c1c" }}>{a.error}</span>
+        : <><span style={{ color:DESIGN.muted }}>{a.nota || ""}</span>
+            <select value={a.destino} onChange={e => setAdj(as => as.map(x => x.id === a.id ? { ...x, destino:e.target.value } : x))} title="Dónde se guarda el original"
+              style={{ fontSize:11.5, padding:"1px 4px", border:`1px solid ${DESIGN.borderStrong}`, borderRadius:5, fontFamily:DESIGN.font }}>
+              {Object.entries(DESTINOS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></>}
+      <button type="button" onClick={() => setAdj(as => as.filter(x => x.id !== a.id))} title="Quitar" style={{ background:"none", border:"none", color:DESIGN.muted, cursor:"pointer", padding:0, fontSize:13 }}>✕</button>
+    </div>)}
+  </div>;
+}
+// Zona para arrastrar, pegar o elegir archivos en los formularios iniciales
+const TIPOS_ADJ = "image/*,video/*,.pdf,.docx,.xlsx,.xlsm,.txt,.eml,.md,.csv";
+function ZonaAdjuntos({ adj, setAdj, onAgregar }) {
+  const ref = useRef(null);
+  const [encima, setEncima] = useState(false);
+  return <div style={{ display:"grid", gap:8 }}>
+    <div role="button" tabIndex={0} onClick={() => ref.current?.click()} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ref.current?.click(); } }}
+      onDragOver={e => { e.preventDefault(); setEncima(true); }} onDragLeave={() => setEncima(false)} onDrop={e => { e.preventDefault(); setEncima(false); onAgregar(e.dataTransfer.files); }}
+      onPaste={e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); onAgregar(fs.map((f, i) => f.name && f.name !== "image.png" ? f : new File([f], `captura-${Date.now()}-${i}.png`, { type:f.type }))); } }}
+      style={{ display:"flex", alignItems:"center", gap:10, border:`1px dashed ${encima ? "#111827" : "#d1d5db"}`, background: encima ? "#f3f4f6" : "#fafafa", borderRadius:8, padding:"12px 14px", cursor:"pointer", outline:"none" }}>
+      <span style={{ color:"#4b5563", display:"grid" }}><Icono n="clip" t={18}/></span>
+      <span style={{ fontSize:12.5, color:"#4b5563", lineHeight:1.45 }}>Arrastra aquí documentos, imágenes o archivos, o haz clic para elegirlos.
+        <span style={{ display:"block", fontSize:11.5, color:"#9ca3af" }}>Fotos, capturas, videos cortos, PDF, Word, Excel, correos o texto · hasta {MAX_MB} MB c/u · también puedes pegar una captura.</span></span>
+    </div>
+    <input ref={ref} type="file" multiple accept={TIPOS_ADJ} style={{ display:"none" }} onChange={e => { onAgregar(e.target.files); e.target.value = ""; }}/>
+    {adj.length > 0 && <ListaAdjuntos adj={adj} setAdj={setAdj}/>}
+  </div>;
+}
+
 // «Iniciar solicitud» (asesor de cambios): a qué países afecta. Con eso el asesor sabe qué bases consultar.
 const PAISES = ["Costa Rica", "Venezuela", "Colombia"];
-function FichaCambios({ onIniciar, onCancelar }) {
+function FichaCambios({ onIniciar, onCancelar, adjuntos, preparando, hayAdj }) {
   const [sel, setSel] = useState([]);
+  const [desc, setDesc] = useState("");
+  const listo = sel.length > 0 && !preparando;
+
   const alternar = p => setSel(xs => xs.includes(p) ? xs.filter(x => x !== p) : [...xs, p]);
-  return <form onSubmit={e => { e.preventDefault(); if (sel.length) onIniciar({ paises: PAISES.filter(p => sel.includes(p)) }); }}
+  return <form onSubmit={e => { e.preventDefault(); if (listo) onIniciar({ paises: PAISES.filter(p => sel.includes(p)), descripcion: desc.trim() }); }}
     style={{ textAlign:"left", maxWidth:520, margin:"24px auto 0", background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"18px 20px", display:"grid", gap:14 }}>
     <div style={{ fontSize:12.5, fontWeight:600, color:"#111827" }}><span style={{ color:"#9ca3af", marginRight:6 }}>1.</span>¿A qué países afecta la solicitud?</div>
     <div style={{ display:"grid", gridTemplateColumns:"repeat(3, 1fr)", gap:8 }}>
@@ -482,9 +517,18 @@ function FichaCambios({ onIniciar, onCancelar }) {
           <input type="checkbox" checked={on} onChange={() => alternar(p)} style={{ accentColor:"#111827" }}/>{p}</label>; })}
     </div>
     <div style={{ fontSize:11.5, color:"#9ca3af" }}>Puedes elegir varios. El asesor consultará las bases de QA y producción de esos países y te dirá en qué difieren.</div>
+    <div>
+      <div style={{ fontSize:12.5, fontWeight:600, color:"#111827", marginBottom:6 }}><span style={{ color:"#9ca3af", marginRight:6 }}>2.</span>Describe el cambio <span style={{ fontWeight:400, color:"#9ca3af" }}>(opcional)</span></div>
+      <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} maxLength={4000} placeholder="Ej.: bloquear el cierre de una expedición parcial salvo que lo autorice un supervisor…"
+        style={{ width:"100%", boxSizing:"border-box", fontSize:13.5, fontFamily:DESIGN.font, padding:"8px 10px", border:"1px solid #d1d5db", borderRadius:7, color:DESIGN.ink, background:"#fff", outline:"none", resize:"vertical", lineHeight:1.5 }}/>
+    </div>
+    <div>
+      <div style={{ fontSize:12.5, fontWeight:600, color:"#111827", marginBottom:6 }}><span style={{ color:"#9ca3af", marginRight:6 }}>3.</span>Adjuntos <span style={{ fontWeight:400, color:"#9ca3af" }}>(opcional)</span></div>
+      {adjuntos}
+    </div>
     <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
       <button type="button" onClick={onCancelar} style={{ ...btn, color:"#374151", background:"#fff", border:"1px solid #d1d5db" }}>Cancelar</button>
-      <button type="submit" disabled={!sel.length} style={{ ...btn, color:"#fff", background: sel.length ? "#111827" : "#9ca3af", cursor: sel.length ? "pointer" : "default" }}>Continuar</button>
+      <button type="submit" disabled={!listo} style={{ ...btn, color:"#fff", background: listo ? "#111827" : "#9ca3af", cursor: listo ? "pointer" : "default" }}>{desc.trim() || hayAdj ? "Analizar" : "Continuar"}</button>
     </div>
   </form>;
 }
