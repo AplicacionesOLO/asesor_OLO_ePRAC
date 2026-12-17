@@ -76,14 +76,23 @@ if (paso("migraciones")) {
 // 3 ── secretos
 if (paso("secretos")) {
   const faltan = ["openIA", "BPA_API_URL", "BPA_API_KEY", "ASESOR_API_KEY"].filter(k => !env[k]);
+  if (!env.SINCRONIZAR_BPA_CLAVE) { escribirEnv({ SINCRONIZAR_BPA_CLAVE: crypto.randomBytes(32).toString("base64url") }); env = leerEnv(); }
   if (faltan.length) throw new Error(`Faltan en el .env: ${faltan.join(", ")}`);
   await gestion("POST", `/v1/projects/${ref}/secrets`, [
     { name: "OPENAI_API_KEY", value: env.openIA },
     { name: "BPA_API_URL", value: env.BPA_API_URL },
     { name: "BPA_API_KEY", value: env.BPA_API_KEY },
     { name: "ASESOR_API_KEY", value: env.ASESOR_API_KEY },
+    { name: "SINCRONIZAR_BPA_CLAVE", value: env.SINCRONIZAR_BPA_CLAVE },
   ]);
-  console.log("Secretos de las funciones guardados (OPENAI_API_KEY, BPA_API_URL, BPA_API_KEY, ASESOR_API_KEY).");
+  // Vault: el job nube «sincronizar_bpa» llama a la función con esta URL y clave
+  const vault = (nombre, valor) => `do $$ begin
+    if exists (select 1 from vault.secrets where name = '${nombre}') then
+      perform vault.update_secret((select id from vault.secrets where name = '${nombre}'), '${valor.replace(/'/g, "''")}');
+    else perform vault.create_secret('${valor.replace(/'/g, "''")}', '${nombre}'); end if; end $$;`;
+  await sql(ref, vault("sincronizar_bpa_url", `https://${ref}.supabase.co/functions/v1/sincronizar-bpa`));
+  await sql(ref, vault("sincronizar_bpa_clave", env.SINCRONIZAR_BPA_CLAVE));
+  console.log("Secretos de las funciones guardados (OPENAI_API_KEY, BPA_API_URL, BPA_API_KEY, ASESOR_API_KEY, SINCRONIZAR_BPA_CLAVE) y Vault del job sincronizar_bpa.");
 }
 
 // 4 ── auth
@@ -106,7 +115,7 @@ if (paso("funciones")) {
   const dir = path.join(RAIZ, "supabase", "functions");
   const fns = fs.readdirSync(dir).filter(f => !f.startsWith("_") && fs.statSync(path.join(dir, f)).isDirectory());
   for (const fn of fns) {
-    const r = spawnSync("npx", ["-y", "supabase", "functions", "deploy", fn, "--project-ref", ref, "--yes", ...(fn === "api" ? ["--no-verify-jwt"] : [])],
+    const r = spawnSync("npx", ["-y", "supabase", "functions", "deploy", fn, "--project-ref", ref, "--yes", ...(["api", "sincronizar-bpa"].includes(fn) ? ["--no-verify-jwt"] : [])],
       { cwd: RAIZ, env: { ...process.env, SUPABASE_ACCESS_TOKEN: env.claude_token }, encoding: "utf8", shell: process.platform === "win32" });
     if (r.status !== 0) throw new Error(`No se desplegó ${fn}:\n${(r.stderr || r.stdout || "").slice(-1500)}`);
     console.log(`  función ${fn}: desplegada`);

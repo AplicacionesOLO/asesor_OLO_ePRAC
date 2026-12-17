@@ -19,6 +19,7 @@ import { DESIGN } from "../../lib/constants.js";
 import { Markdown } from "../../components/Markdown.jsx";
 import { Conocimiento } from "./Conocimiento.jsx";
 import { Icono } from "../../components/iconos.jsx";
+import { Origen } from "../../components/ui.jsx";
 
 const VEREDICTO = {
   viable:             { label:"Viable",                color:"#15803d", bg:"#f9fafb" },
@@ -840,7 +841,7 @@ function Abstracto() {
             return <Fragment key={f.id}>
               <tr onClick={() => setAbierta(open ? null : f.id)} style={{ cursor:"pointer", background: open ? "#f8fafc" : "#fff" }}>
                 <td style={{ ...td, whiteSpace:"nowrap" }}>{fecha(f.created_at)}</td>
-                <td style={{ ...td, fontWeight:600, minWidth:220 }}>{open ? "▾" : "▸"} {f.titulo || r.titulo || f.archivo_nombre || "Sin título"}{f.titulo && r.titulo && r.titulo !== f.titulo && <div style={{ fontSize:11.5, fontWeight:400, color:DESIGN.muted }}>{r.titulo}</div>}</td>
+                <td style={{ ...td, fontWeight:600, minWidth:220 }}>{open ? "▾" : "▸"} {f.titulo || r.titulo || f.archivo_nombre || "Sin título"}<Origen f={f}/>{f.titulo && r.titulo && r.titulo !== f.titulo && <div style={{ fontSize:11.5, fontWeight:400, color:DESIGN.muted }}>{r.titulo}</div>}</td>
                 <td style={td}>{FUENTES[r.fuente || f.fuente]}</td>
                 <td style={td}>{c ? <span style={{ fontSize:11.5, fontWeight:700, color:c[1], background:c[1] + "14", border:`1px solid ${c[1]}44`, borderRadius:5, padding:"1px 8px" }}>{c[0]}</span> : "—"}</td>
                 <td style={td}><span style={{ fontSize:11.5, fontWeight:700, color:es[1] }}>{es[0]}</span>{f.estado === "error" && <div style={{ fontSize:11, color:"#991b1b" }}>{f.error?.slice(0, 80)}</div>}</td>

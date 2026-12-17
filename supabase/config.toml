@@ -37,3 +37,6 @@ verify_jwt = true
 
 [functions.conocimiento]
 verify_jwt = true
+
+[functions.sincronizar-bpa]
+verify_jwt = false

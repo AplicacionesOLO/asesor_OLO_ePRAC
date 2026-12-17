@@ -11,6 +11,7 @@ import { supabase } from "../../lib/supabaseClient.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { DESIGN } from "../../lib/constants.js";
 import { siguiente } from "../../lib/frecuencia.js";
+import { Origen } from "../../components/ui.jsx";
 
 const MAX_MB = 20;
 const ESTADO = { pendiente:["Pendiente", "#b45309"], procesando:["Procesando…", "#111827"], procesado:["Procesado", "#15803d"], duplicado:["Duplicado", "#64748b"], error:["Error", "#b91c1c"] };
@@ -108,7 +109,7 @@ export function EpracCargador({ onVerSolicitud, onVerDesarrollos, onVerExcel }) 
         <tbody>{cargas.map(c => { const [el, col] = ESTADO[c.estado] || [c.estado, DESIGN.muted];
           return <tr key={c.id}>
             <td style={{ fontSize:13, color:DESIGN.ink, fontWeight:600, padding:"6px 8px", borderBottom:`1px solid ${DESIGN.sunken2}` }}>{c.nombre}<div style={{ fontSize:11.5, color:DESIGN.mutedSoft, fontWeight:400 }}>{c.tamano ? `${(c.tamano / 1024).toFixed(0)} KB` : ""}{c.tipo ? ` · ${TIPO[c.tipo] || c.tipo}` : ""}</div></td>
-            <td style={{ fontSize:12.5, color:DESIGN.inkSoft, padding:"6px 8px", borderBottom:`1px solid ${DESIGN.sunken2}`, whiteSpace:"nowrap" }}>{fecha(c.created_at)}<div style={{ fontSize:11.5, color:DESIGN.mutedSoft }}>{c.subido_nombre || ""}</div></td>
+            <td style={{ fontSize:12.5, color:DESIGN.inkSoft, padding:"6px 8px", borderBottom:`1px solid ${DESIGN.sunken2}`, whiteSpace:"nowrap" }}>{fecha(c.created_at)}<div style={{ fontSize:11.5, color:DESIGN.mutedSoft }}>{c.subido_nombre || ""}<Origen f={c}/></div></td>
             <td style={{ padding:"6px 8px", borderBottom:`1px solid ${DESIGN.sunken2}` }}><span style={{ fontSize:12, fontWeight:700, color:col }}>● {el}</span></td>
             <td style={{ fontSize:12.5, color:DESIGN.inkSoft, padding:"6px 8px", borderBottom:`1px solid ${DESIGN.sunken2}`, lineHeight:1.45 }}>
               {c.estado === "pendiente" ? (proxima && !atrasada ? <div>

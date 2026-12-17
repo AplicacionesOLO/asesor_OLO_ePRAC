@@ -40,3 +40,15 @@ export function Aviso({ tipo = "info", children }) {
   const c = { info:["#1f2937","#f8fafc","#e2e8f0"], ok:["#065f46","#ecfdf5","#a7f3d0"], error:["#991b1b","#fef2f2","#fecaca"], alerta:["#7a4f00","#fffbeb","#fde68a"] }[tipo];
   return <div style={{ fontSize:12.5, color:c[0], background:c[1], border:`1px solid ${c[2]}`, borderRadius:8, padding:"8px 12px", lineHeight:1.5 }}>{children}</div>;
 }
+
+// Dónde se cargó un archivo compartido con el BPA y si ya está en el otro proyecto
+export function Origen({ f }) {
+  if (!f || !f.origen) return null;
+  const bpa = f.origen === "bpa";
+  const [txt, punto, tip] = bpa ? ["BPA", "#6b7280", "Cargado en el BPA"]
+    : f.sync_error ? ["Asesor", "#dc2626", `No se pudo enviar al BPA: ${f.sync_error}`]
+    : f.sincronizado_at ? ["Asesor", "#16a34a", "Cargado aquí; ya está también en el BPA"]
+    : ["Asesor", "#d97706", "Cargado aquí; se envía al BPA en la próxima sincronización (máx. 5 min)"];
+  return <span title={tip} style={{ display:"inline-flex", alignItems:"center", gap:5, fontSize:11, fontWeight:600, color:"#374151", border:"1px solid #e5e7eb", borderRadius:5, padding:"1px 7px", marginLeft:6, verticalAlign:"middle", whiteSpace:"nowrap" }}>
+    <span style={{ width:6, height:6, borderRadius:"50%", background:punto }}/>{txt}</span>;
+}

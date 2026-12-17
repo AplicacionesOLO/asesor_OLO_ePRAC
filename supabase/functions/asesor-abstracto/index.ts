@@ -10,6 +10,7 @@ import { encodeBase64 } from "jsr:@std/encoding/base64";
 import { corsHeaders } from "../_shared/cors.ts";
 import { admin as supa, json, usuarioDe, exigir, nombreDe, ErrorHttp } from "../_shared/contexto.ts";
 import { bpa, TIPOS_BPA } from "../_shared/bpa.ts";
+import { publicarAbstracto } from "../_shared/abstracto.ts";
 import { modeloAsesor, puedeGastar, registrarUso, responder, textoSalida, sumar, type Consumo } from "../_shared/ia.ts";
 const MAX_VUELTAS = 6;
 
@@ -129,18 +130,7 @@ Deno.serve(async (req) => {
     if (!r) throw new Error("El modelo no devolvió una clasificación.");
 
     // guardar y publicar en la base de conocimiento del asesor
-    const e = r.entidades as Record<string, string[]>;
-    const doc = [
-      `Conocimiento abstracto (${r.fuente}, ${r.categoria}, confianza ${r.confianza})${r.fecha_evento ? ` · fecha ${r.fecha_evento}` : ""}. Es evidencia informal: contrastar con fuentes formales.`,
-      `Resumen: ${r.resumen}`, `Interpretación: ${r.interpretacion}`,
-      (r.hechos as string[]).length && `Hechos:\n- ${(r.hechos as string[]).join("\n- ")}`,
-      (r.decisiones as string[]).length && `Decisiones:\n- ${(r.decisiones as string[]).join("\n- ")}`,
-      (r.pendientes as { que: string; responsable: string | null }[]).length && `Pendientes:\n- ${(r.pendientes as { que: string; responsable: string | null }[]).map(p => `${p.que}${p.responsable ? ` (${p.responsable})` : ""}`).join("\n- ")}`,
-      `Relacionado con: ${Object.entries(e).filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join(", ")}`).join(" · ") || "—"}`,
-      r.texto_extraido && `Texto extraído:\n${String(r.texto_extraido).slice(0, 8000)}`,
-    ].filter(Boolean).join("\n");
-    await supa.from("asesor_docs").upsert({ id: `abstracto:${id}`, tipo: "abstracto", ref: id, titulo: `Conocimiento abstracto · ${r.titulo}`, texto: doc,
-      meta: { categoria: r.categoria, fuente: r.fuente, fecha: r.fecha_evento, confianza: r.confianza, entidades: e } });
+    await publicarAbstracto(supa, id!, r);
     await supa.from("asesor_abstracto").update({ estado: "listo", categoria: r.categoria, resultado: r, titulo: pieza.titulo || r.titulo, modelo: MODELO,
       tokens_entrada: consumo.entrada, tokens_salida: consumo.salida, procesado_at: new Date().toISOString(), error: null }).eq("id", id);
     await registrarUso({ funcion: "abstracto", modelo: MODELO, userId: u.id, usuario: nombreDe(u), consumo, duracionMs: Date.now() - t0, detalle: { pieza: id, categoria: r.categoria } });

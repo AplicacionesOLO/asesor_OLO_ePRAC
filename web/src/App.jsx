@@ -16,6 +16,7 @@ const AsesorView = lazy(() => import("./views/asesor/AsesorView.jsx").then(m => 
 const CostosIA = lazy(() => import("./views/monitor/CostosIA.jsx").then(m => ({ default: m.CostosIA })));
 const Jobs = lazy(() => import("./views/monitor/Jobs.jsx").then(m => ({ default: m.Jobs })));
 const Usuarios = lazy(() => import("./views/admin/Usuarios.jsx").then(m => ({ default: m.Usuarios })));
+const Manuales = lazy(() => import("./views/asesor/Manuales.jsx").then(m => ({ default: m.Manuales })));
 const MatrizPermisos = lazy(() => import("./views/admin/MatrizPermisos.jsx").then(m => ({ default: m.MatrizPermisos })));
 
 // [id, etiqueta, ícono, permisos (basta uno), descripción del encabezado]
@@ -27,6 +28,7 @@ const MENU = [
   ["Conocimiento", [
     ["eprac", "Documentación ePRAC", "documento", ["eprac.ver"], "Solicitudes de cambio, desarrollos, interfaces y Excel"],
     ["conocimiento", "Base de conocimiento", "libro", ["conocimiento.ver"], "Lo que sabe el asesor: del BPA (por API) y propio"],
+    ["manuales", "Manuales", "manual", ["manuales.ver"], "Manuales compartidos con el BPA-BOT"],
     ["abstracto", "Conocimiento abstracto", "capas", ["abstracto.ver"], "Correos, chats, capturas y notas que la IA clasifica"],
   ]],
   ["Monitor", [
@@ -65,6 +67,7 @@ export default function App() {
   const [id, titulo, , , desc] = actual;
   let vista;
   if (["cambios", "pruebas", "eprac", "conocimiento", "abstracto"].includes(id)) vista = <AsesorView key={id} seccion={id} verSol={verSol} setVerSol={setVerSol} irA={irA}/>;
+  else if (id === "manuales") vista = <Manuales/>;
   else if (id === "costos") vista = <CostosIA/>;
   else if (id === "jobs") vista = <Jobs/>;
   else if (id === "usuarios") vista = <Usuarios/>;
