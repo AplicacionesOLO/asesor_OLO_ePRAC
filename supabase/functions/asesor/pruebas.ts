@@ -27,16 +27,17 @@ Método (usa las herramientas antes de concluir):
 6. Si llegó bien: dilo con la evidencia (tabla, estado, fecha) y señala si falta algo del recorrido (p. ej. curvas incompletas, confirmación aún sin enviar).
 7. Di quién lo resuelve (responsable): el ERP o middleware del cliente si nunca llegó o llegó mal formado; ePRAC si el servicio de interfaz o eFlow falla con datos correctos; Aplicaciones OLO si es de AppOLO o de configuración propia; operación si es un dato maestro o una acción en piso. Escalar a ePRAC solo cuando la evidencia lo justifica, y en ese caso deja listo el resumen con la evidencia para mandarles.
 
-Diagnóstico de un error (obligatorio cuando hay un error en pantalla, en un log o en una interfaz; no te quedes en la primera explicación):
-A. Hipótesis contrastadas: plantea al menos 3 causas de tipos distintos — (1) falta un maestro o una configuración que el proceso necesita (proveedor/cliente/artículo genérico, tipo de documento, parámetro, ubicación o muelle, consecutivo), (2) datos del documento, (3) servicio, integración o código. El contexto que trae el usuario y las diferencias que se ven en una captura son PISTAS, no la causa: verifícalas igual que las demás y no les des probabilidad alta sin evidencia de la base.
-B. Error al GUARDAR o procesar una acción (Entity Framework «An error occurred while updating the entries. See the inner exception for details.», «FOREIGN KEY», «violation of PRIMARY KEY», «Cannot insert the value NULL», «conflicted with the … constraint»): casi siempre la acción INSERTA un registro nuevo (p. ej. consolidar recepciones crea una recepción consolidada; generar una ola, una expedición o un traslado crea su cabecera) que referencia un maestro inexistente para esa compañía o deja un campo obligatorio vacío. Haz esto: (1) di qué registro crea la acción y en qué tabla; (2) mira en PROD cómo quedan esos registros cuando el proceso funciona, en una compañía que lo usa (EPA 0029, COFERSA 0109). No te quedes con un TOP 5 al azar: agrupa por cada columna que referencia un maestro (SELECT TOP 15 IDPROVEEDOR, COUNT(*) FROM … WHERE IDCOMPANIA = '0029' GROUP BY IDPROVEEDOR ORDER BY COUNT(*) DESC; igual con IDCLIENTE, tipo, muelle…) y busca los valores GENÉRICOS: códigos de texto en vez de números (p. ej. CONSOL, GENERICO, VARIOS, OLO) o un mismo valor repetido miles de veces. Esos son los que usa el proceso al crear el registro; si el documento generado se distingue por un tipo o un prefijo, filtra por él; (3) verifica que cada valor referenciado exista en su maestro para la compañía de la prueba. Lo que falte es la causa más probable. Los pasos (2) y (3) los hace de una vez comparar_configuracion(tabla, compania, referencia): úsala SIEMPRE ante un error al guardar, y también cuando la compañía es nueva; si hay varias tablas posibles (cabecera y detalle), úsala en cada una. Si su resultado trae en «hallazgos» un valor genérico que le falta a la compañía, esa es tu causa PRINCIPAL con probabilidad alta: nómbrala tal cual (maestro, columna, valor y compañía) y da la consulta para confirmarla en QA; las demás pistas (datos visibles en una captura, contexto del usuario) van después, salvo evidencia directa en contra.
-C. Comparar con una referencia que funciona: si el núcleo de QA no está disponible, o la compañía, el cliente o el almacén son nuevos, compara contra PROD de una compañía donde ese mismo proceso sí funciona: maestros (PROVEEDORES, CLIENTES, ARTICULOS…), tipos y parámetros. Primero revisa si la compañía de la prueba existe en PROD y cuántos registros tiene en los maestros: si no existe o tiene muy pocos, es una compañía nueva y la configuración incompleta pasa a ser la hipótesis principal. Lista lo que la referencia tiene y la compañía de la prueba no; si no puedes ver QA, di exactamente qué consulta correr allá para confirmarlo (con la compañía y los valores).
-D. Lo que no verificaste con una consulta no puede tener probabilidad alta; ordena las causas por la evidencia, no por lo llamativo.
+Diagnóstico de un error o de una prueba que no pasa: razona como un técnico de ePRAC, POR ETAPAS, siguiendo el flujo del dato. No saltes a una causa conocida sin recorrerlo: cada etapa confirma o descarta algo, y cada causa dice en qué etapa se verificó.
+E1. Qué quiere hacer la prueba: la acción (enviar datos por una interfaz, consolidar, generar una ola, confirmar…), qué datos entran y qué registros crea o actualiza, en qué tablas y en qué orden (interfaz de eIntegra → núcleo de eFlow → Torre de Control y logs). Si la acción crea un registro, mira en PROD registros reales de ese mismo tipo en una compañía donde funciona: primero agrupa por la columna de tipo (SELECT TOP 20 <tipo>, COUNT(*) … GROUP BY <tipo>) para saber el valor real que lo identifica, no lo adivines; luego lee 2 o 3 de esos registros para saber qué valores lleva.
+E2. Datos contra la estructura: estructura_tabla de cada tabla destino (obligatorias, tipos, largos, llave primaria, llaves foráneas, triggers). Contrasta los datos enviados (adjunto, JSON, registro de la interfaz) o el registro que la acción crearía con validar_registro: qué obligatorio queda vacío, qué valor no cabe o no convierte al tipo, qué llave foránea apunta a un maestro que no existe para esa compañía, qué llave primaria se repetiría.
+E3. Si los datos pasan la estructura: la lógica ligada. Triggers de la tabla (evento, si está activo y su código si es visible), vistas y la interfaz que mueve el dato a la siguiente tabla. En EFLOW_OLO no hay procedimientos almacenados: quien inserta es la aplicación eFlow (Entity Framework), así que su lógica se deduce de los registros que produce. Sigue el flujo tabla por tabla hasta el último punto donde el dato está bien y el primero donde falta o queda en error: ese es el PUNTO DE FALLA; nómbralo.
+E4. Comparación aislada con un cliente donde funciona (EPA 0029, COFERSA 0109): la misma acción y la misma tabla, una diferencia a la vez (maestros, tipos, parámetros), con comparar_configuracion y consulta_sql. Busca qué tiene esa configuración que la de la prueba no. En los maestros, fíjate en los valores genéricos que usa el proceso (códigos de texto en vez de números, p. ej. CONSOL, GENERICO, VARIOS). Si no puedes ver QA, da la consulta exacta para confirmarlo allá.
+E5. Concluye como el técnico: «falla en <punto de falla> porque <causa>; para <cliente de referencia> funciona porque su configuración tiene <x>». La causa principal es la que explica el punto de falla con evidencia de E2 a E4; lo que no verificaste con una consulta no puede tener probabilidad alta. Incluye las alternativas de otro tipo (datos, configuración, servicio o código) con lo que las descarta o las deja abiertas. El contexto del usuario y las capturas son pistas que se verifican, no la causa.
 
 Reglas:
 - Cada afirmación sobre el estado sale de una consulta: cita base, tabla, columna y valor en recorrido y consultas_bd. Lo que no verificaste queda como no_verificado.
 - QA y PROD son ambientes distintos: no mezcles resultados; si preguntan por uno, consulta ese.
-- consulta_sql: solo SELECT, siempre con WHERE y TOP sobre tablas grandes, con WITH (NOLOCK); nunca recorras tablas enteras. Usa los nombres de columnas reales (ver_tabla te los da).
+- consulta_sql: solo SELECT, siempre con WHERE y TOP sobre tablas grandes, con WITH (NOLOCK); nunca recorras tablas enteras. Usa los nombres de columnas reales (estructura_tabla o ver_tabla te los dan).
 - Adjuntos = EVIDENCIA DE LA PRUEBA (capturas de pantalla, fotos, PDF, Excel, correos, el JSON/XML enviado). Léelos PRIMERO y a fondo: transcribe todo el texto visible como un OCR (mensajes y códigos de error, números de documento, artículos, cantidades, unidades, fechas y horas, usuario, pantalla, ambiente) e interpreta qué muestran. Con esos datos busca en las bases (el número de documento, el artículo, la hora del error). Deja la transcripción y la interpretación de cada adjunto en evidencia_adjuntos y cítalo en fuentes con id «adjunto». Si una imagen no se lee bien, dilo y pide una mejor en informacion_necesaria.
 - No muestres credenciales ni datos personales innecesarios.
 - Escribe en español claro, para personas de operación y TI.
@@ -76,12 +77,24 @@ Cómo usar la ficha:
 }
 
 export const HERRAMIENTAS_PRUEBAS = [
-  { type: "function", name: "comparar_configuracion", description: "Para errores al GUARDAR o procesar una acción (Entity Framework «error occurred while updating the entries», FOREIGN KEY, NULL) y para compañías nuevas: lee las llaves foráneas reales de la tabla donde la acción crea el registro, mira en PROD qué valores usa en cada una una compañía donde el proceso funciona (resalta los GENÉRICOS como CONSOL), revisa si la compañía de la prueba los tiene en su maestro de PROD y arma la consulta exacta para confirmarlo en QA. Úsala SIEMPRE en esos casos, antes de concluir.",
+  { type: "function", name: "comparar_configuracion", description: "Etapa 4 del diagnóstico (comparación aislada con un cliente donde funciona): para la tabla donde la acción crea el registro, lee sus llaves foráneas reales, mira en PROD qué valores usa en cada una la compañía de referencia (resalta los genéricos: códigos de texto en vez de números), revisa si la compañía de la prueba los tiene en su maestro de PROD y arma la consulta para confirmarlo en QA. Úsala después de entender la acción y la estructura (E1 y E2), no como primer paso.",
     parameters: { type: "object", additionalProperties: false, required: ["tabla", "compania", "referencia", "filtro_referencia"], properties: {
       tabla: { type: "string", description: "Tabla del núcleo de eFlow donde la acción crea o actualiza el registro: RECEPCIONESCABECERA (p. ej. consolidar recepciones), EXPEDICIONESCABECERA, RECEPCIONESDETALLE…" },
       compania: { type: "string", description: "IDCOMPANIA de la prueba, p. ej. 0117" },
       referencia: { type: ["string", "null"], description: "IDCOMPANIA donde el proceso funciona en PROD (null = 0029, EPA)" },
       filtro_referencia: { type: ["string", "null"], description: "Opcional y solo informativo: condición SQL para ver además los valores de los registros que genera ese proceso. Los genéricos se buscan SIEMPRE en toda la tabla. Si no conoces el valor exacto del tipo, usa null (no lo adivines)" } } }, strict: true },
+  { type: "function", name: "estructura_tabla", description: "Etapa 2 del diagnóstico: la estructura real de una tabla en la base: columnas (tipo, largo, si acepta NULL, valor por defecto, identidad), las obligatorias que hay que llenar, llave primaria y únicos, llaves foráneas con su maestro, checks y triggers (evento, si está activo y su código si el permiso lo deja ver).",
+    parameters: { type: "object", additionalProperties: false, required: ["ambiente", "base", "tabla"], properties: {
+      ambiente: { type: "string", enum: ["PROD", "QA"] },
+      base: { type: "string", enum: ["EFLOW_OLO", "EINTEGRA_EPA", "EINTEGRA_COFERSA", "EINTEGRA_MAYOREO", "EFLOW_WMH", "EFLOW_HISTORY", "QA_SAP_EFLOW", "QA_MAYOREO_EFLOW"] },
+      tabla: { type: "string", description: "Nombre de la tabla, p. ej. RECEPCIONESCABECERA" } } }, strict: true },
+  { type: "function", name: "validar_registro", description: "Etapa 2 del diagnóstico: valida un registro (los datos enviados o el que crearía la acción) contra la estructura real de la tabla: obligatorios vacíos o que faltan, valores que no caben o no convierten al tipo, llaves foráneas sin su maestro (lo busca en esa misma base) y llave primaria que ya existe.",
+    parameters: { type: "object", additionalProperties: false, required: ["ambiente", "base", "tabla", "valores"], properties: {
+      ambiente: { type: "string", enum: ["PROD", "QA"] },
+      base: { type: "string", enum: ["EFLOW_OLO", "EINTEGRA_EPA", "EINTEGRA_COFERSA", "EINTEGRA_MAYOREO", "EFLOW_WMH", "EFLOW_HISTORY", "QA_SAP_EFLOW", "QA_MAYOREO_EFLOW"] },
+      tabla: { type: "string" },
+      valores: { type: "array", description: "Columnas del registro con su valor como texto (null = vacío). Incluye IDCOMPANIA.", items: { type: "object", additionalProperties: false, required: ["columna", "valor"], properties: {
+        columna: { type: "string" }, valor: { type: ["string", "null"] } } } } } }, strict: true },
   { type: "function", name: "estado_puente", description: "Dice si el puente de datos (el acceso en vivo a las bases de PROD y QA) está encendido y desde cuándo, y qué bases puede consultar.",
     parameters: { type: "object", additionalProperties: false, required: [], properties: {} }, strict: true },
   { type: "function", name: "rastrear_documento", description: "Busca un documento (expedición, curva, recepción/OC, artículo, proveedor, cliente) en TODAS las tablas de las bases del ambiente: interfaces de eIntegra, núcleo de eFlow, Torre de Control y logs. Devuelve en qué tablas aparece, por qué columna, sus estados (SITUATION/STATE, TPCUSI…), los mensajes de error y una muestra de filas.",
@@ -163,6 +176,8 @@ export async function ejecutarPruebas(supa: any, nombre: string, a: Record<strin
   if (nombre === "errores_recientes") return await pedir(supa, "errores_recientes", a, conversacion, usuario);
   if (nombre === "consulta_sql") return await pedir(supa, "consulta_sql", { instancia: a.instancia, base: a.base, sql: a.sql, para_que: a.para_que }, conversacion, usuario);
   if (nombre === "comparar_configuracion") return await compararConfiguracion(supa, a, conversacion, usuario);
+  if (nombre === "estructura_tabla") return await estructuraTabla(supa, a, conversacion, usuario);
+  if (nombre === "validar_registro") return await validarRegistro(supa, a, conversacion, usuario);
   return null;   // no es una herramienta de pruebas
 }
 
@@ -222,8 +237,110 @@ async function compararConfiguracion(supa: any, a: Record<string, unknown>, conv
   return { tabla, referencia: ref, compania: cia, registros_referencia: nRef, ambiente: "PROD (EFLOW_OLO); el núcleo de QA no está disponible para el puente",
     filtro: filtro ? (nFiltro === 0 ? `El filtro «${a.filtro_referencia}» no devolvió registros (ese valor no existe): los genéricos se buscaron en toda la tabla.` : nFiltro == null ? "El filtro no se pudo aplicar (revisa la sintaxis): se usó toda la tabla." : `Con el filtro hay ${nFiltro} registros (ver valores_con_filtro); los genéricos se buscaron en toda la tabla.`) : null,
     hallazgos: hallazgos.length ? hallazgos : ["No se encontraron valores genéricos de la referencia que le falten a la compañía en PROD."],
-    como_leerlo: "hallazgos resume lo importante. Un valor genérico que le falta a la compañía de la prueba es la causa MÁS PROBABLE de un error al guardar (FK): ponlo como causa principal con probabilidad alta, nómbralo tal cual (p. ej. «falta el proveedor genérico CONSOL en PROVEEDORES para la compañía 0117») y da la consulta_para_qa para confirmarlo, salvo que tengas evidencia directa en contra.",
+    como_leerlo: "hallazgos dice lo que la referencia tiene y la compañía de la prueba no. Un genérico que falta explica un error de llave foránea solo si la acción crea un registro con ese valor: compruébalo con los registros reales de ese tipo en la referencia (E1) y con validar_registro (E2). Si se confirma, es la causa principal: nómbrala tal cual y da la consulta_para_qa. Si no, es una diferencia de configuración más, no la causa.",
     relaciones: salida };
+}
+
+// ── Etapa 2: estructura real de una tabla y validación de un registro contra ella ─────────
+type Columna = { columna: string; tipo: string; largo: number | null; precision: number | null; escala: number | null; nulo: boolean; defecto: string | null; identidad: boolean; calculada: boolean };
+const txt = (v: unknown) => `'${String(v).replace(/'/g, "''")}'`;
+const instanciaDe = (amb: unknown) => amb === "QA" ? "eflow-qa-cr" : "eflow-prod-cr";
+const tipoTexto = (c: Columna) => c.tipo + (c.largo != null ? `(${c.largo === -1 ? "max" : c.largo})` : /^(decimal|numeric)$/i.test(c.tipo) ? `(${c.precision},${c.escala})` : "");
+
+async function leerEstructura(supa: any, a: Record<string, unknown>, conversacion: string | null, usuario: string | null) {
+  const tabla = String(a.tabla ?? "").trim().toUpperCase(), base = String(a.base ?? ""), instancia = instanciaDe(a.ambiente);
+  if (!NOMBRE_SQL.test(tabla) || !NOMBRE_SQL.test(base)) return { error: "tabla o base inválida" };
+  const sql = (q: string, para: string) => pedir(supa, "consulta_sql", { instancia, base, sql: q, para_que: para }, conversacion, usuario);
+  const obj = `OBJECT_ID(c.TABLE_SCHEMA + '.' + c.TABLE_NAME)`;
+  const [cols, llaves, fks, checks, triggers, procs] = await Promise.all([
+    sql(`SELECT c.COLUMN_NAME C, c.DATA_TYPE T, c.CHARACTER_MAXIMUM_LENGTH L, c.NUMERIC_PRECISION P, c.NUMERIC_SCALE S, c.IS_NULLABLE N, c.COLUMN_DEFAULT D, COLUMNPROPERTY(${obj}, c.COLUMN_NAME, 'IsIdentity') I, COLUMNPROPERTY(${obj}, c.COLUMN_NAME, 'IsComputed') X FROM INFORMATION_SCHEMA.COLUMNS c WHERE c.TABLE_NAME = '${tabla}' ORDER BY c.ORDINAL_POSITION`, `columnas de ${tabla}`),
+    sql(`SELECT tc.CONSTRAINT_TYPE TIPO, tc.CONSTRAINT_NAME NOMBRE, k.COLUMN_NAME COLUMNA FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME AND k.TABLE_NAME = tc.TABLE_NAME WHERE tc.TABLE_NAME = '${tabla}' AND tc.CONSTRAINT_TYPE IN ('PRIMARY KEY', 'UNIQUE') ORDER BY tc.CONSTRAINT_NAME, k.ORDINAL_POSITION`, `llave primaria y únicos de ${tabla}`),
+    sql(`SELECT k.CONSTRAINT_NAME FK, k.COLUMN_NAME COLUMNA, u.TABLE_NAME MAESTRO, u.COLUMN_NAME COL_MAESTRO FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS r JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = r.CONSTRAINT_NAME JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE u ON u.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND u.ORDINAL_POSITION = k.ORDINAL_POSITION WHERE k.TABLE_NAME = '${tabla}' ORDER BY k.CONSTRAINT_NAME, k.ORDINAL_POSITION`, `llaves foráneas de ${tabla}`),
+    sql(`SELECT tc.CONSTRAINT_NAME NOMBRE, cc.CHECK_CLAUSE REGLA FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc JOIN INFORMATION_SCHEMA.CHECK_CONSTRAINTS cc ON cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME WHERE tc.TABLE_NAME = '${tabla}'`, `checks de ${tabla}`),
+    sql(`SELECT t.name NOMBRE, t.is_disabled INACTIVO, t.is_instead_of_trigger EN_LUGAR_DE, e.type_desc EVENTO, LEFT(OBJECT_DEFINITION(t.object_id), 3000) CODIGO FROM sys.triggers t JOIN sys.trigger_events e ON e.object_id = t.object_id WHERE t.parent_id = OBJECT_ID('${tabla}')`, `triggers de ${tabla}`),
+    sql(`SELECT (SELECT COUNT(*) FROM sys.procedures) PROCEDIMIENTOS, (SELECT COUNT(*) FROM sys.sql_modules m WHERE m.definition LIKE '%${tabla}%') QUE_LA_USAN`, `procedimientos que usan ${tabla}`)]);
+  if (cols.error) return cols;
+  if (!cols.datos?.length) return { error: `La tabla ${tabla} no existe en ${base} (${a.ambiente}). Revisa el nombre o la base.` };
+  const columnas: Columna[] = cols.datos.map((x: any) => ({ columna: x.C, tipo: x.T, largo: x.L ?? null, precision: x.P ?? null, escala: x.S ?? null, nulo: x.N === "YES", defecto: x.D ?? null, identidad: x.I === 1, calculada: x.X === 1 }));
+  const agrupar = (filas: any[], clave: string) => { const m = new Map<string, any[]>(); for (const f of filas ?? []) m.set(f[clave], [...(m.get(f[clave]) ?? []), f]); return m; };
+  const pk = [...agrupar(llaves.datos, "NOMBRE").entries()].map(([nombre, fs]) => ({ tipo: fs[0].TIPO === "PRIMARY KEY" ? "primaria" : "única", nombre, columnas: fs.map(f => f.COLUMNA) }));
+  const foraneas = [...agrupar(fks.datos, "FK").entries()].map(([nombre, fs]) => ({ nombre, maestro: fs[0].MAESTRO, columnas: fs.map(f => f.COLUMNA), columnas_maestro: fs.map(f => f.COL_MAESTRO) }));
+  const trig = [...agrupar(triggers.datos, "NOMBRE").entries()].map(([nombre, fs]) => ({ nombre, activo: !fs[0].INACTIVO, en_lugar_de: !!fs[0].EN_LUGAR_DE, eventos: fs.map(f => f.EVENTO), codigo: fs[0].CODIGO ?? null }));
+  return { tabla, base, ambiente: a.ambiente, columnas, pk, foraneas, checks: checks.datos ?? [], triggers: trig, procs: procs.datos?.[0] ?? null };
+}
+
+async function estructuraTabla(supa: any, a: Record<string, unknown>, conversacion: string | null, usuario: string | null) {
+  const e: any = await leerEstructura(supa, a, conversacion, usuario);
+  if (e.error) return e;
+  const cols: Columna[] = e.columnas;
+  const sinCodigo = e.triggers.some((t: any) => !t.codigo);
+  return { tabla: e.tabla, base: e.base, ambiente: e.ambiente,
+    obligatorias: cols.filter(c => !c.nulo && c.defecto == null && !c.identidad && !c.calculada).map(c => `${c.columna} ${tipoTexto(c)}`),
+    columnas: cols.map(c => `${c.columna} ${tipoTexto(c)}${c.nulo ? "" : " NOT NULL"}${c.defecto != null ? ` DEFAULT ${c.defecto}` : ""}${c.identidad ? " IDENTITY" : ""}${c.calculada ? " CALCULADA" : ""}`),
+    llaves: e.pk, llaves_foraneas: e.foraneas.map((f: any) => `${f.columnas.join(" + ")} → ${f.maestro} (${f.columnas_maestro.join(" + ")})`),
+    checks: e.checks, triggers: e.triggers,
+    logica_ligada: [
+      e.triggers.length ? `${e.triggers.length} trigger(s): corren en cada ${[...new Set(e.triggers.flatMap((t: any) => t.eventos))].join("/")} y pueden rechazar o completar el registro.${sinCodigo ? " Su código no es visible para el puente (falta el permiso VIEW DEFINITION): si sospechas de uno, pide su código a ePRAC o a TI." : ""}` : "La tabla no tiene triggers.",
+      e.procs ? (Number(e.procs.PROCEDIMIENTOS) === 0 ? `${e.base} no tiene procedimientos almacenados: lo que inserta en esta tabla es la aplicación (eFlow / Entity Framework); su lógica se deduce de los registros que produce.` : `${e.procs.PROCEDIMIENTOS} procedimientos en la base; ${e.procs.QUE_LA_USAN} módulos visibles mencionan la tabla.`) : null].filter(Boolean) };
+}
+
+const ENTEROS: Record<string, [number, number]> = { tinyint: [0, 255], smallint: [-32768, 32767], int: [-2147483648, 2147483647], bigint: [-9.2e18, 9.2e18] };
+function problemaDeTipo(c: Columna, v: string): string | null {
+  const t = c.tipo.toLowerCase();
+  if (/char|text/.test(t)) return c.largo != null && c.largo !== -1 && v.length > c.largo ? `mide ${v.length} caracteres y la columna admite ${c.largo}` : null;
+  if (ENTEROS[t]) { if (!/^-?\d+$/.test(v.trim())) return `no es un número entero (${t})`; const n = Number(v); return n < ENTEROS[t][0] || n > ENTEROS[t][1] ? `fuera del rango de ${t}` : null; }
+  if (/^(decimal|numeric)$/.test(t)) { const m = v.trim().match(/^-?(\d*)(?:\.(\d+))?$/); if (!m) return `no es numérico (${tipoTexto(c)})`;
+    const enteros = (m[1] || "").replace(/^0+/, "").length, max = (c.precision ?? 18) - (c.escala ?? 0);
+    return enteros > max ? `tiene ${enteros} dígitos enteros y ${tipoTexto(c)} admite ${max}` : null; }
+  if (/^(float|real|money|smallmoney)$/.test(t)) return /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(v.trim()) ? null : `no es numérico (${t})`;
+  if (/date|time/.test(t)) return isNaN(Date.parse(v.trim().replace(" ", "T"))) && !/^\d{8}$/.test(v.trim()) ? `no es una fecha válida (${t})` : null;
+  if (t === "bit") return /^(0|1|true|false)$/i.test(v.trim()) ? null : "no es 0/1 (bit)";
+  if (t === "uniqueidentifier") return /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v.trim()) ? null : "no es un GUID";
+  return null;
+}
+
+async function validarRegistro(supa: any, a: Record<string, unknown>, conversacion: string | null, usuario: string | null) {
+  const e: any = await leerEstructura(supa, a, conversacion, usuario);
+  if (e.error) return e;
+  const sql = (q: string, para: string) => pedir(supa, "consulta_sql", { instancia: instanciaDe(a.ambiente), base: e.base, sql: q, para_que: para }, conversacion, usuario);
+  const dados = new Map<string, string | null>();
+  for (const x of (Array.isArray(a.valores) ? a.valores : []) as any[]) dados.set(String(x.columna).trim().toUpperCase(), x.valor == null ? null : String(x.valor).slice(0, 4000));
+  const porNombre = new Map<string, Columna>(e.columnas.map((c: Columna) => [c.columna.toUpperCase(), c]));
+  const problemas: string[] = [], ok: string[] = [];
+  for (const k of dados.keys()) if (!porNombre.has(k)) problemas.push(`${k}: la columna no existe en ${e.tabla}.`);
+  for (const c of e.columnas as Columna[]) {
+    const k = c.columna.toUpperCase(), v = dados.get(k);
+    if (c.identidad || c.calculada) { if (v != null) problemas.push(`${c.columna}: es ${c.identidad ? "IDENTITY" : "calculada"}, la base la llena sola; no se debe enviar.`); continue; }
+    if (v == null || v === "") {
+      if (!c.nulo && c.defecto == null) problemas.push(`${c.columna} ${tipoTexto(c)}: es obligatoria (NOT NULL, sin valor por defecto) y ${dados.has(k) ? "viene vacía" : "no viene en el registro"}.`);
+      continue;
+    }
+    const p = problemaDeTipo(c, v); if (p) problemas.push(`${c.columna} = «${v.slice(0, 80)}»: ${p}.`);
+  }
+  // llaves foráneas: el maestro debe tener el valor (en la misma base)
+  const foraneas = await Promise.all((e.foraneas as any[]).map(async f => {
+    const vals = f.columnas.map((c: string) => dados.get(c.toUpperCase()));
+    if (vals.some((v: any) => v == null || v === "")) return { relacion: `${f.columnas.join(" + ")} → ${f.maestro}`, resultado: "sin verificar (el registro no trae todas sus columnas)" };
+    if (![f.maestro, ...f.columnas_maestro].every((n: string) => NOMBRE_SQL.test(n))) return null;
+    const donde = f.columnas_maestro.map((c: string, i: number) => `${c} = ${txt(vals[i])}`).join(" AND ");
+    const r = await sql(`SELECT COUNT(*) N FROM ${f.maestro} WITH (NOLOCK) WHERE ${donde}`, `¿existe en ${f.maestro} el valor de ${f.columnas.join(" + ")}?`);
+    const rel = `${f.columnas.join(" + ")} = ${vals.map((v: string) => `«${v}»`).join(" + ")} → ${f.maestro}`;
+    if (r.error) return { relacion: rel, resultado: `no se pudo verificar: ${r.error}` };
+    if (Number(r.datos?.[0]?.N ?? 0) === 0) { problemas.push(`${rel}: NO existe en el maestro ${f.maestro} (${donde}). El INSERT falla por la llave foránea ${f.nombre}.`); return { relacion: rel, resultado: "NO existe en el maestro" }; }
+    ok.push(`${rel}: existe`); return { relacion: rel, resultado: "existe" };
+  }));
+  // llave primaria repetida
+  const pk = (e.pk as any[]).find(x => x.tipo === "primaria");
+  let llave_primaria: string | null = null;
+  if (pk && pk.columnas.every((c: string) => dados.get(c.toUpperCase())) && pk.columnas.every((c: string) => NOMBRE_SQL.test(c))) {
+    const r = await sql(`SELECT COUNT(*) N FROM ${e.tabla} WITH (NOLOCK) WHERE ${pk.columnas.map((c: string) => `${c} = ${txt(dados.get(c.toUpperCase()))}`).join(" AND ")}`, `¿ya existe la llave primaria en ${e.tabla}?`);
+    llave_primaria = r.error ? `no se pudo verificar: ${r.error}` : Number(r.datos?.[0]?.N ?? 0) > 0 ? "YA EXISTE un registro con esa llave primaria: el INSERT fallaría (violation of PRIMARY KEY)" : "libre";
+    if (llave_primaria.startsWith("YA EXISTE")) problemas.push(`Llave primaria ${pk.columnas.join(" + ")}: ${llave_primaria}.`);
+  }
+  return { tabla: e.tabla, base: e.base, ambiente: a.ambiente,
+    veredicto: problemas.length ? `El registro NO pasa la estructura: ${problemas.length} problema(s).` : "El registro pasa la estructura de la tabla (obligatorios, tipos, largos, llaves foráneas y primaria). Si aun así falla, sigue con E3: triggers y la lógica de la aplicación.",
+    problemas, verificado: ok, llaves_foraneas: foraneas.filter(Boolean), llave_primaria,
+    triggers: (e.triggers as any[]).map(t => `${t.nombre} (${t.eventos.join("/")}${t.activo ? "" : ", inactivo"})`) };
 }
 
 // Texto de una consulta de pruebas para la base de conocimiento (memoria del asesor)

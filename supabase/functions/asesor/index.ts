@@ -361,7 +361,7 @@ function faseDe(llamadas: { name: string; arguments?: string }[], paso: number) 
   const nombres: Record<string, string> = { buscar_conocimiento: "buscando en la base de conocimiento", consultas_anteriores: "revisando consultas anteriores", ver_consulta: "leyendo una consulta anterior",
     leer_documento: "leyendo un documento", ver_tabla: "revisando la estructura de tablas", listar_solicitudes: "revisando solicitudes a ePRAC", ver_solicitud: "leyendo una solicitud a ePRAC",
     validar_interfaz: "validando la interfaz", estado_puente: "revisando la conexión a las bases", rastrear_documento: "rastreando el documento en las bases",
-    errores_recientes: "revisando errores recientes", consulta_sql: "consultando las bases", comparar_configuracion: "comparando la configuración con una compañía de referencia" };
+    errores_recientes: "revisando errores recientes", consulta_sql: "consultando las bases", comparar_configuracion: "comparando la configuración con una compañía de referencia", estructura_tabla: "revisando la estructura de la tabla", validar_registro: "validando los datos contra la tabla" };
   const partes = [...new Set(llamadas.map(c => {
     let base = "";
     if (c.name === "consulta_sql") { try { const a = JSON.parse(c.arguments ?? "{}"); base = a.base ? ` (${a.base})` : ""; } catch { /* nada */ } }
