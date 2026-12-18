@@ -164,7 +164,7 @@ function Consultar({ modo, onVerSolicitud, irA }) {
     let quedan = Math.max(0, 8 - nuevos.reduce((n, a) => n + a.imagenes.length, 0));
     const contexto = [...extra, ...adjuntosDeLaConversacion()].map(a => { const imagenes = (a.imagenes || []).slice(0, quedan); quedan -= imagenes.length; return { ...a, imagenes, previo:true }; });
     setTurnos(ts => [...ts, { pregunta, modo, cargando:true, voz:desdeVoz, created_at:new Date().toISOString(), adjModelo: nuevos, adjuntos: adjuntos.map(a => ({ nombre:a.nombre, tipo:a.tipo, destino:a.destino })) }]);
-    turnosRef.current = [...turnosRef.current, { pregunta, adjModelo: nuevos }];   // la voz lo ve ya, sin esperar al render
+    turnosRef.current = [...turnosRef.current, { pregunta, adjModelo: nuevos, cargando:true, voz:desdeVoz }];   // la voz lo ve ya, sin esperar al render
     if (!desdeVoz) avisarVoz(`Por escrito preguntaron: «${pregunta.slice(0, 300)}»${adjuntos.length ? `, con ${adjuntos.length} adjunto${adjuntos.length === 1 ? "" : "s"}: ${adjuntos.map(a => a.nombre).join(", ")}` : ""}. El asesor lo está analizando en segundo plano (puede tardar unos minutos). Los adjuntos ya los puedes leer con ver_adjuntos.`);
     // 1) cada original se guarda donde va (Documentación oficial ePRAC o Conocimiento abstracto)
     const meta = [];
@@ -286,7 +286,7 @@ function Consultar({ modo, onVerSolicitud, irA }) {
       </div>
       {(modo === "pruebas" || ficha) && puente && !puenteVivo && <div style={{ fontSize:12, color:"#4b5563", background:"#f9fafb", borderBottom:"1px solid #e5e7eb", padding:"7px 14px", lineHeight:1.5 }}>
         El puente de datos no está encendido{puente.hace != null ? ` (último latido hace ${Math.round(puente.hace / 60)} min${puente.equipo ? ` en ${puente.equipo}` : ""})` : ""}: el asesor responderá con lo que sabe, sin consultar las bases. Se enciende con <code>node worker/puente.js</code> en un equipo de la red de OLO (el despachador lo relanza solo en máximo 5 minutos).</div>}
-      {voz && <AsesorVoz onConsultar={q => consultar(q, true, [], todosLosAdjuntos().filter(a => !a.enviado))} obtenerAdjuntos={todosLosAdjuntos} avisos={avisosVoz} onCerrar={() => setVoz(false)}/>}
+      {voz && <AsesorVoz onConsultar={q => consultar(q, true, [], todosLosAdjuntos().filter(a => !a.enviado))} obtenerAdjuntos={todosLosAdjuntos} obtenerContexto={() => ({ modo, ficha: fichaRef.current, turnos: turnosRef.current })} avisos={avisosVoz} onCerrar={() => setVoz(false)}/>}
       <div style={{ flex:1, overflowY:"auto", padding:"18px 18px 8px", display:"flex", flexDirection:"column", gap:14 }}>
         {!turnos.length && <div style={{ margin:"auto 0", textAlign:"center", color:DESIGN.muted }}>
           <div style={{ width:44, height:44, borderRadius:10, border:"1px solid #e5e7eb", display:"grid", placeItems:"center", margin:"0 auto", color:"#111827" }}><Icono n={modo} t={22}/></div>
@@ -476,7 +476,8 @@ const ESTADO_ETAPA = { ok:{ icono:"✓", color:"#15803d", label:"OK" }, error:{ 
   no_encontrado:{ icono:"∅", color:"#b91c1c", label:"No encontrado" }, no_verificado:{ icono:"?", color:"#64748b", label:"Sin verificar" } };
 // «Iniciar prueba»: tres preguntas que orientan al agente (no lo limitan: sigue buscando en todas las bases)
 const OPCIONES_FICHA = {
-  tipo:    { label:"Tipo de prueba", ops:["Técnica", "Funcional"] },
+  tipo:    { label:"Tipo de prueba", ops:["Técnica", "Funcional"], ayuda:{ "Técnica":"¿El sistema mueve bien los datos? Interfaces, tablas, estructura, logs: el asesor sigue el flujo del dato hasta el punto de falla.",
+    "Funcional":"¿El proceso de negocio hace lo que debe? Pasos, pantallas y resultado esperado: el asesor arma el escenario, ubica el paso que se desvía y ahí baja a lo técnico." } },
   cliente: { label:"Cliente",        ops:["EPA", "Cofersa", "OLO", "Comercializadoras"] },
 };
 function FichaPrueba({ onIniciar, onCancelar, adjuntos, preparando }) {
@@ -497,6 +498,7 @@ function FichaPrueba({ onIniciar, onCancelar, adjuntos, preparando }) {
       </select>
       {v[k] === "__otro" && <input value={otro[k]} onChange={e => setOtro(x => ({ ...x, [k]:e.target.value }))} maxLength={80} autoFocus
         placeholder={k === "tipo" ? "¿De qué tipo de prueba se trata?" : "¿Qué cliente o compañía?"} style={{ ...campo, marginTop:6 }}/>}
+      {o.ayuda?.[v[k]] && <div style={{ fontSize:11.5, color:"#6b7280", marginTop:5, lineHeight:1.45 }}>{o.ayuda[v[k]]}</div>}
     </div>)}
     <div>
       {etiqueta(3, "Describe el objetivo de la prueba")}

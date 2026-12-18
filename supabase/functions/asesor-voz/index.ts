@@ -12,32 +12,61 @@ import { OPENAI_API_KEY, puedeGastar } from "../_shared/ia.ts";
 
 // Valores por defecto; se sobreescriben con ia_config.voz (Monitor › Costos de IA)
 const CFG = {
-  activo: true, modelo: "gpt-realtime-mini", voz: "cedar", transcripcion: "gpt-4o-mini-transcribe",
+  activo: true, modelo: "gpt-realtime", voz: "cedar", transcripcion: "gpt-4o-mini-transcribe",
   limite_mensual_usd: 20, max_minutos: 20, max_tokens_respuesta: 1200, retencion_historial: 0.5,
-  precios_usd_millon: { audio_entrada: 10, audio_entrada_cache: 0.3, texto_entrada: 0.6, texto_entrada_cache: 0.06, audio_salida: 20, texto_salida: 2.4, transcripcion_entrada: 3, transcripcion_salida: 5 } as Record<string, number>,
+  precios_usd_millon: { audio_entrada: 32, audio_entrada_cache: 0.4, texto_entrada: 4, texto_entrada_cache: 0.4, audio_salida: 64, texto_salida: 16, transcripcion_entrada: 3, transcripcion_salida: 5 } as Record<string, number>,
 };
 
-const INSTRUCCIONES = `Eres la voz del ASESOR DE CAMBIOS de OLO Logistics (operador logístico 3PL de Costa Rica). Conversas por voz con el equipo de OLO, en español de Costa Rica, con tono profesional, cercano y tranquilo. Hablas como en una llamada: respuestas de una a tres frases cortas, sin listas, sin leer códigos completos ni URLs. Si quieren más detalle, lo piden.
-El WMS es eFlow (escritorio y handheld), fabricado por ePRAC, con la Torre de Control (WMH), el SORTER CLIRO de Mecalux, el middleware eIntegra y el ERP Softland.
-Cómo trabajas:
-- Memoria: antes de pedir un análisis nuevo, usa buscar_en_bpa para ver si ya hay una consulta anterior sobre lo mismo (aparecen como «Consulta al asesor · …» con su fecha y veredicto). Si la hay, cuéntala (fecha, veredicto, conclusión) y pregunta si quieren que se vuelva a analizar por si algo cambió; así no se repite el mismo análisis.
-- Si te preguntan si un cambio al WMS es viable, qué implica, qué riesgos tiene o si ya se hizo algo parecido: usa SIEMPRE la herramienta consultar_asesor con la pregunta completa y clara (incluye cliente, módulo y proceso si los mencionaron). Antes de llamarla di algo breve como «Déjame revisarlo con el asesor, tarda un momento». Cuando vuelva, resume en tres a cinco frases: el veredicto, el porqué, el riesgo principal y la recomendación. Di que el análisis completo quedó en pantalla.
-- Para datos puntuales (qué es una tabla, qué hace una pantalla u opción de Softland, qué dice un proceso, en qué estado está una solicitud de cambio o si un desarrollo ya está verificado en el WMS): usa buscar_en_bpa.
-- No inventes tablas, pantallas, solicitudes ni cifras: si no lo encuentras, dilo y propone qué averiguar.
-- Archivos del chat: si preguntan por un documento, captura, foto o video cargado en la conversación, primero usa ver_adjuntos y responde con lo que dice. Para lo que muestran imágenes o videos, o para un análisis a fondo del archivo, usa consultar_asesor: el asesor recibe todos los adjuntos del chat.
-- Si algo no se entendió, pide que lo repitan. Si te piden terminar, despídete en una frase.`;
+// Palabras que la transcripción debe reconocer (si no, «eFlow» sale como «e flow», «iflow»…)
+const VOCABULARIO = "eFlow, ePRAC, eIntegra, WMS, WMH, Torre de Control, handheld, SORTER, CLIRO, Mecalux, Softland, SAP, IDoc, EPA, Cofersa, Mayoreo, Globalor, curvas, expedición, recepción, consolidación, cross-docking, ola, picking, ubicación, muelle, QA, producción.";
 
-const HERRAMIENTAS = [
-  { type: "function", name: "consultar_asesor",
-    description: "Análisis completo del asesor de cambios (tarda 20 a 60 segundos): veredicto de viabilidad, implicaciones, tablas, pantallas y procesos afectados, precedentes y recomendación, con la documentación ePRAC y la base de conocimiento del BPA.",
-    parameters: { type: "object", properties: { pregunta: { type: "string", description: "La pregunta completa, clara y autocontenida." } }, required: ["pregunta"] } },
-  { type: "function", name: "ver_adjuntos",
-    description: "Archivos adjuntos en ESTE chat (documentos, capturas, fotos, videos), con el texto de los documentos. Úsala siempre que pregunten por un archivo cargado o algo que dice o muestra.",
-    parameters: { type: "object", properties: {} } },
-  { type: "function", name: "buscar_en_bpa",
-    description: "Búsqueda rápida en el asesor y en la base de conocimiento del BPA: consultas anteriores al asesor (con fecha y veredicto), solicitudes de cambio (con su estado y si están verificadas en el WMS), tablas, pantallas de eFlow, handheld, Torre de Control, SORTER y Softland, procesos y reglas.",
-    parameters: { type: "object", properties: { consulta: { type: "string", description: "Palabras clave en español." } }, required: ["consulta"] } },
-];
+// Instrucciones del agente de voz según el módulo (cambios o pruebas) y la ficha de la pantalla
+const tx = (v: unknown, n = 300) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+function instruccionesVoz(modo: string, ficha: Record<string, unknown> | null) {
+  const pruebas = modo === "pruebas";
+  const tipo = tx(ficha?.tipo, 40), tecnica = /t[eé]cnic/i.test(tipo), funcional = /funcional/i.test(tipo);
+  const datosFicha = ficha ? (pruebas
+    ? `\nLA PRUEBA EN PANTALLA: prueba ${tipo || "sin tipo"} · cliente ${tx(ficha.cliente, 60) || "sin indicar"} · objetivo: ${tx(ficha.objetivo, 600) || "sin indicar"}. Todo lo que hablen se refiere a esta prueba, salvo que digan otra cosa.`
+    : `\nLA SOLICITUD EN PANTALLA: cambio que afecta a ${Array.isArray(ficha.paises) ? ficha.paises.join(", ") : tx(ficha.paises, 80) || "países sin indicar"}${ficha.descripcion ? `: ${tx(ficha.descripcion, 600)}` : ""}.`) : "";
+  return `Eres la voz del asesor de OLO Logistics (operador logístico 3PL de Costa Rica) para ${pruebas ? "las PRUEBAS técnicas y funcionales" : "los CAMBIOS"} del WMS. Hablas como una profesional senior del WMS que conoce la operación y los sistemas de punta a punta: eFlow de ePRAC (escritorio y handheld), la Torre de Control (WMH), el middleware eIntegra, el SORTER CLIRO de Mecalux y los ERP de los clientes (SAP de EPA, Softland de COFERSA, Mayoreo); recepción, consolidación, almacenaje, preparación, expedición, inventario e interfaces. Español de Costa Rica, tono profesional, seguro, cercano y tranquilo.${datosFicha}
+
+Cómo conversas:
+- CONTEXTO: lo que está en la pantalla te llega en mensajes «[Pantalla]» y «[Chat escrito]»: la ficha, las preguntas y los análisis del asesor. Es la base de la conversación. Cuando digan «¿y eso por qué?», «¿qué hago?», «¿la causa cuál es?», se refieren a eso. Para el detalle de un análisis que ya está en pantalla usa ver_pantalla antes de responder; no pidas otra vez un análisis que ya existe.
+- FUNDAMENTO: hablas con conocimiento y das el porqué y la base de cada afirmación: el análisis en pantalla, la base de conocimiento (buscar_en_bpa) o un análisis nuevo del asesor (consultar_asesor). Si tienes que investigar, dilo con naturalidad («déjame revisarlo») y vuelve con la respuesta y de dónde sale (tabla, consulta, documento, solicitud). Nunca inventes tablas, pantallas, solicitudes, cifras ni causas: si no está verificado, dilo así y di cómo se confirma. A las personas nómbralas solo con el rol que dice la fuente (quien reportó no es quien resuelve); para quién resuelve, usa el responsable del análisis.
+- HILO: sigue el tema que se está tratando (${pruebas ? "la prueba" : "el cambio"} en pantalla). Responde exactamente lo que preguntaron, sin cambiar de tema ni agregar temas que nadie pidió. Solo sal del tema si lo amerita: un riesgo o un dato directamente relacionado que cambia la conclusión; dilo en una frase y por qué importa.
+- Si lo que escuchaste no tiene relación con la conversación, está cortado o parece ruido, NO adivines ni contestes otra cosa: pide con amabilidad que lo repitan.
+- Forma: como en una llamada, de dos a cuatro frases claras; sin listas ni leer códigos largos, consultas o URLs. Si quieren más detalle, lo piden.
+${pruebas ? `
+Pruebas:
+- Diferencia: una prueba TÉCNICA pregunta si el sistema mueve bien los datos (interfaces, tablas, estructura, logs; se sigue el flujo del dato hasta el punto de falla); una FUNCIONAL pregunta si el proceso de negocio hace lo que debe (pasos, pantallas, resultado esperado contra obtenido; se ubica el paso que se desvía y ahí se baja a lo técnico).${tecnica ? " Esta es TÉCNICA: habla en términos de flujo, tablas, campos y evidencia." : funcional ? " Esta es FUNCIONAL: habla en términos del proceso y los pasos del usuario; lo técnico, solo para explicar la causa y qué hay que configurar." : ""}
+- Para saber si algo llegó, en qué punto se quedó o por qué falló, usa consultar_asesor: él consulta las bases de QA y PROD y hace el diagnóstico completo. Tarda de uno a cinco minutos: antes de llamarlo di algo como «lo reviso a fondo con el asesor, tarda unos minutos». Mientras tanto puedes seguir conversando. Cuando vuelva, di en pocas frases el resultado, la causa principal con su evidencia y qué hacer; el análisis completo queda en pantalla.` : `
+Cambios:
+- Si preguntan si un cambio al WMS es viable, qué implica, qué riesgos tiene, cómo queda en QA y en producción, o si ya se hizo algo parecido: usa consultar_asesor con la pregunta completa (cliente, módulo, proceso y países si los mencionaron). Tarda de uno a tres minutos: antes di algo como «lo reviso con el asesor, tarda un momento». Cuando vuelva, di el veredicto, el porqué, el riesgo principal y la recomendación; el análisis completo queda en pantalla.`}
+- Memoria: antes de un análisis nuevo, buscar_en_bpa puede mostrar una consulta anterior sobre lo mismo («Consulta al asesor · …» con fecha y veredicto). Si la hay, cuéntala y pregunta si quieren que se vuelva a analizar.
+- Para datos puntuales (qué es una tabla, qué hace una pantalla, qué dice un proceso o una regla, el estado de una solicitud de cambio): buscar_en_bpa.
+- Archivos del chat: si preguntan por un documento, captura, foto o video cargado, usa ver_adjuntos; para analizar a fondo imágenes o videos, consultar_asesor (recibe todos los adjuntos).
+- Si te piden terminar, despídete en una frase.`;
+}
+
+function herramientasVoz(modo: string) {
+  const pruebas = modo === "pruebas";
+  return [
+    { type: "function", name: "consultar_asesor",
+      description: pruebas
+        ? "Diagnóstico completo del asesor de pruebas (de 1 a 5 minutos): consulta las bases de QA y PROD, sigue el flujo del dato y devuelve el resultado, la causa probable con evidencia, el responsable y la recomendación. El análisis completo queda en pantalla."
+        : "Análisis completo del asesor de cambios (de 1 a 3 minutos): viabilidad, implicaciones, QA y producción, tablas, pantallas y procesos afectados, precedentes y recomendación. El análisis completo queda en pantalla.",
+      parameters: { type: "object", properties: { pregunta: { type: "string", description: "La pregunta completa, clara y autocontenida (con documento, cliente, ambiente o proceso si se mencionaron)." } }, required: ["pregunta"] } },
+    { type: "function", name: "ver_pantalla",
+      description: "El detalle de lo que está en la pantalla: la ficha y un análisis del asesor completo (resultado, recorrido, causas con evidencia y cómo confirmarlas, recomendación, implicaciones). Úsala antes de responder sobre un análisis que ya está en pantalla.",
+      parameters: { type: "object", properties: { numero: { type: "integer", description: "Número de la pregunta en pantalla (1 = la primera). Omítelo para la última." } } } },
+    { type: "function", name: "ver_adjuntos",
+      description: "Archivos adjuntos en ESTE chat (documentos, capturas, fotos, videos), con el texto de los documentos. Úsala siempre que pregunten por un archivo cargado o algo que dice o muestra.",
+      parameters: { type: "object", properties: {} } },
+    { type: "function", name: "buscar_en_bpa",
+      description: "Búsqueda rápida en el asesor y en la base de conocimiento del BPA: consultas anteriores al asesor (con fecha y veredicto), solicitudes de cambio (estado y si están verificadas en el WMS), tablas, pantallas de eFlow, handheld, Torre de Control, SORTER y Softland, procesos y reglas.",
+      parameters: { type: "object", properties: { consulta: { type: "string", description: "Palabras clave en español." } }, required: ["consulta"] } },
+  ];
+}
 
 const inicioMes = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
 
@@ -64,6 +93,7 @@ Deno.serve(async (req) => {
     const gastado = (usos ?? []).reduce((a, r) => a + Number(r.costo_usd || 0), 0);
 
     if (body.accion === "sesion") {
+      const modo = body.modo === "pruebas" ? "pruebas" : "cambios", ficha = body.ficha && typeof body.ficha === "object" ? body.ficha : null;
       if (!cfg.activo) return json({ error: "El asesor por voz está desactivado (Monitor › Costos de IA)." }, 403);
       if (gastado >= cfg.limite_mensual_usd) return json({ error: `Se alcanzó el tope mensual del asesor por voz (US$ ${gastado.toFixed(2)} de US$ ${cfg.limite_mensual_usd}). Se puede ajustar en Monitor › Costos de IA.`, gastado, tope: cfg.limite_mensual_usd }, 402);
       const general = await puedeGastar(u.id);
@@ -71,15 +101,15 @@ Deno.serve(async (req) => {
 
       const r = await fetch("https://api.openai.com/v1/realtime/client_secrets", { method: "POST", headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({ expires_after: { anchor: "created_at", seconds: 120 }, session: {
-          type: "realtime", model: cfg.modelo, instructions: INSTRUCCIONES, tools: HERRAMIENTAS, tool_choice: "auto",
+          type: "realtime", model: cfg.modelo, instructions: instruccionesVoz(modo, ficha), tools: herramientasVoz(modo), tool_choice: "auto",
           max_output_tokens: cfg.max_tokens_respuesta,
           truncation: { type: "retention_ratio", retention_ratio: cfg.retencion_historial },
-          audio: { input: { transcription: { model: cfg.transcripcion, language: "es" }, turn_detection: { type: "semantic_vad" } }, output: { voice: cfg.voz } } } }) });
+          audio: { input: { transcription: { model: cfg.transcripcion, language: "es", prompt: VOCABULARIO }, noise_reduction: { type: "near_field" }, turn_detection: { type: "semantic_vad" } }, output: { voice: cfg.voz } } } }) });
       const s = await r.json().catch(() => ({}));
       if (!r.ok || !s.value) return json({ detalle: s?.error?.message || null, error: r.status === 401 ? "La clave de OpenAI no es válida. Un administrador debe actualizar el secreto OPENAI_API_KEY del proyecto." : `OpenAI no abrió la sesión de voz: ${s?.error?.message || r.status}` }, 502);
 
       // sin registro no hay control de gasto: no se abre la conversación
-      const { data: uso } = await admin.from("ia_uso").insert({ funcion: "voz", modelo: cfg.modelo, user_id: u.id, usuario: nombreDe(u), estado: "en_curso", detalle: { voz: cfg.voz } }).select("id").single();
+      const { data: uso } = await admin.from("ia_uso").insert({ funcion: "voz", modelo: cfg.modelo, user_id: u.id, usuario: nombreDe(u), estado: "en_curso", detalle: { voz: cfg.voz, modo } }).select("id").single();
       if (!uso?.id) return json({ error: "No se pudo registrar la conversación para controlar el gasto; no se abrió." }, 500);
       return json({ client_secret: s.value, sesion_id: uso.id, modelo: cfg.modelo, voz: cfg.voz, tope: cfg.limite_mensual_usd, gastado, max_minutos: cfg.max_minutos, precios: cfg.precios_usd_millon });
     }
